@@ -2,6 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { assert } from "./assert.js";
+import { httpFailureKind } from "./error-kinds.js";
 import { message } from "./i18n.js";
 import { runFiles } from "./run-files.js";
 import { writeJsonAtomic } from "./fs-json.js";
@@ -141,7 +142,7 @@ async function downloadConversation(api, catalogItem, jsonDirectory, { resume = 
   const response = await api.getConversation(catalogItem.conversationId, skipFailed ? { tries: SKIP_AFTER_FAILURES } : {});
   if (!response.ok && skipFailed) { onSkip({ conversationId: catalogItem.conversationId, title: catalogItem.title, status: response.status ?? null }); return null; }
   assert(response.ok, `Conversation download failed for ${catalogItem.conversationId}: HTTP ${response.status}`
-    + (response.bodySnippet ? ` (${String(response.bodySnippet).slice(0, 120)})` : ""));
+    + (response.bodySnippet ? ` (${String(response.bodySnippet).slice(0, 120)})` : ""), httpFailureKind(response.status));
   const data = response.data;
   const raw = Buffer.from(JSON.stringify(data, null, 2));
   const record = conversationRecord(catalogItem, data, raw, backupFile, { adoptTitle: true });

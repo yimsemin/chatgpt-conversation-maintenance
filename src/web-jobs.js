@@ -6,7 +6,7 @@ import { CONFIG } from "./config.js";
 import { ACCOUNT_ID } from "./ids.js";
 import { createRelayApi } from "./relay-api.js";
 import { relayBroker } from "./remote-relay.js";
-import { isTransientFailure } from "./error-kinds.js";
+import { httpFailureKind, isTransientFailure } from "./error-kinds.js";
 import { fallbackLocale, localizedError, message, messageText } from "./i18n.js";
 import { computeEta, createJobLog, trackProgress } from "./jobs.js";
 import { createPacer } from "./relay-api.js";
@@ -218,7 +218,7 @@ function retryNotice({ type, status, waitMs, attempt }) {
 
 export async function relayAccountId(api) {
   const response = await api.accountInfo();
-  assert(response.ok, `ChatGPT account lookup failed: HTTP ${response.status}`);
+  assert(response.ok, `ChatGPT account lookup failed: HTTP ${response.status}`, httpFailureKind(response.status));
   const accountId = response.data?.accountId || "";
   assert(ACCOUNT_ID.test(accountId), "ChatGPT relay returned an invalid account ID");
   return accountId;

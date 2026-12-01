@@ -4,6 +4,7 @@ import { readdirSync, statSync } from "node:fs";
 import { basename, resolve } from "node:path";
 
 import { assert } from "./assert.js";
+import { KIND } from "./error-kinds.js";
 import { readJson } from "./fs-json.js";
 import { ACCOUNT_ID } from "./ids.js";
 import {
@@ -198,7 +199,7 @@ export async function applyPlanSet({
     return { ok: true, appliedBatches: 0, summary: prepared.summary };
   }
   assert(prepared.summary.uncertainActions.length === 0,
-    `Uncertain in-progress receipt actions require manual review: ${prepared.summary.uncertainActions.join(", ")}`);
+    `Uncertain in-progress receipt actions require manual review: ${prepared.summary.uncertainActions.join(", ")}`, KIND.uncertainWrite);
   assert(confirmation === prepared.summary.expectedConfirmation,
     `Plan-set confirmation does not match. Expected: ${prepared.summary.expectedConfirmation}`);
 
@@ -233,6 +234,7 @@ export async function applyPlanSet({
         ok: false,
         appliedBatches,
         error: result.error || "Management batch failed",
+        ...(result.errorKind ? { errorKind: result.errorKind } : {}),
         receiptFile: result.receiptFile,
         summary: loadPlanSet(plansDir).summary,
       };

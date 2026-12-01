@@ -3,6 +3,10 @@
 
 set -u
 
+if [ -t 1 ]; then
+  printf '\033]0;%s\007' '대화 정리 · 이 창을 닫으면 앱이 종료됩니다'
+fi
+
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 NODE_BIN=""
 

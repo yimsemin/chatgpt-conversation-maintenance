@@ -1,5 +1,7 @@
 import { fallbackLocale, supportedLocale } from "./i18n.js";
 
+export const terminalLocale = supportedLocale(Intl.DateTimeFormat().resolvedOptions().locale) ?? fallbackLocale;
+
 export function requestLocale(headers) {
   const requested = supportedLocale(headers["x-maintenance-language"]);
   if (requested) return requested;

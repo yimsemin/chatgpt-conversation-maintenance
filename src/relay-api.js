@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { assert } from "./assert.js";
-import { KIND, withKind } from "./error-kinds.js";
+import { KIND, httpFailureKind, withKind } from "./error-kinds.js";
 import { validateRemoteOperation, validateRemoteResult } from "./remote-ops.js";
 import { createRelayTrace } from "./relay-trace.js";
 
@@ -237,7 +237,7 @@ export function createRelayApi({ broker, sleep = (ms) => new Promise((resolve) =
     moveConversation: (id, projectId) => call("moveConversation", { id, projectId }, false),
     async patchConversation(id, body) {
       const result = await call("patchConversation", { id, body });
-      if (!result.ok) throw new Error(`ChatGPT update failed: HTTP ${result.status}`);
+      if (!result.ok) throw withKind(new Error(`ChatGPT update failed: HTTP ${result.status}`), httpFailureKind(result.status));
       if (result.data?.success !== true) throw new Error("ChatGPT update was not explicitly confirmed");
       return result.data;
     },
