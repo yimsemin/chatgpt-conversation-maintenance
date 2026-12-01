@@ -24,12 +24,12 @@ async function withApp(port, check) {
     child.stderr.on("data", (chunk) => { output += chunk; });
     try {
       const end = Date.now() + 15000;
-      while (Date.now() < end && !output.includes("이 터미널 창이 앱입니다")) {
+      while (Date.now() < end && !output.includes("Ctrl+C")) {
         if (spawnError) throw spawnError;
         if (child.exitCode !== null || child.signalCode !== null) throw new Error(`launcher exited: ${output}`);
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
-      assert.ok(output.includes("이 터미널 창이 앱입니다"), output);
+      assert.ok(output.includes("Ctrl+C"), output);
       await check({ child, closed, output, run, base: `http://127.0.0.1:${port}` });
     } finally {
       if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
@@ -45,7 +45,7 @@ test("the launcher serves the app from another working directory and manages a s
     assert.equal(health.pid, child.pid, "the running server is the launcher process itself, not a hidden child");
     assert.equal(typeof health.startedAt, "string");
     assert.equal(health.codeChanged, false);
-    assert.match(output, new RegExp(`프로세스 ${child.pid}`));
+    assert.match(output, new RegExp(`(?:프로세스|process) ${child.pid}`));
     assert.equal((await fetch(`${base}/`)).status, 200);
     const session = await (await fetch(`${base}/maintenance/session`)).json();
     assert.equal(session.run, null, "the test instance uses an empty workspace");
@@ -56,16 +56,16 @@ test("the launcher serves the app from another working directory and manages a s
       ? spawnSync("cmd.exe", ["/d", "/c", "start-local.cmd"], launcherOptions)
       : process.platform === "darwin" ? spawnSync(join(ROOT, "start-local.command"), [], launcherOptions) : run();
     assert.equal(second.status, 1);
-    assert.match(second.stderr, /이미 대화 정리 앱이 실행 중입니다/);
+    assert.match(second.stderr, /대화 정리 앱을 이미 켰습니다|already running/);
     assert.match(second.stderr, new RegExp(String(child.pid)));
 
     const status = run("status");
-    assert.match(status.stdout, new RegExp(`실행 중: 프로세스 ${child.pid}`));
+    assert.match(status.stdout, new RegExp(`(?:실행 중: 프로세스|Running: process) ${child.pid}`));
 
     const stopped = run("stop");
     assert.equal(stopped.status, 0, stopped.stderr);
     assert.equal((await closed)[0], 0);
-    assert.match(run("status").stdout, /실행 중인 대화 정리 앱이 없습니다/);
+    assert.match(run("status").stdout, /실행 중인 대화 정리 앱이 없습니다|is not running/);
   });
 });
 
@@ -76,7 +76,7 @@ test("closing the terminal window (SIGHUP) or pressing Ctrl+C ends the app", { s
       child.kill(signal);
       const [code] = await closed;
       assert.equal(code, 0, `${signal} ends the app cleanly`);
-      assert.match(run("status").stdout, /실행 중인 대화 정리 앱이 없습니다/);
+      assert.match(run("status").stdout, /실행 중인 대화 정리 앱이 없습니다|is not running/);
     });
   }
 });

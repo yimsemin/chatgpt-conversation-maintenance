@@ -16,8 +16,8 @@ import { fileURLToPath } from "node:url";
 import { handleMaintenanceWebRequest } from "./maintenance-web.js";
 import { CONFIG } from "./config.js";
 import { configuredTrash } from "./data-dir.js";
-import { fallbackLocale, locales, translate } from "./i18n.js";
-import { requestLocale } from "./request-language.js";
+import { fallbackLocale, locales, translate, translator } from "./i18n.js";
+import { requestLocale, terminalLocale } from "./request-language.js";
 import { readTrash } from "./trash.js";
 import { handleRemoteRelayRequest } from "./remote-relay.js";
 import { APP_VERSION, RELAY_VERSION, REPO_URL } from "./app-version.js";
@@ -162,6 +162,8 @@ const server = createServer(async (req, res) => {
 
 const LOCAL_URL = `http://${HOST}:${PORT}`;
 
+const t = translator(terminalLocale);
+
 server.on("error", async (failure) => {
   const code = failure?.code || "";
   if (code === "EADDRINUSE") {
@@ -169,12 +171,11 @@ server.on("error", async (failure) => {
     let running = null;
     try { running = await (await fetch(`${LOCAL_URL}/health`, { signal: AbortSignal.timeout(1500) })).json(); } catch {}
     console.error(running?.service === "chatgpt-conversation-maintenance"
-      ? `\n이미 대화 정리 앱이 실행 중입니다 (프로세스 ${running.pid}, ${running.startedAt} 시작). 새로 켜지 않습니다.\n`
-        + `끄려면 그 앱을 켠 터미널 창에서 Ctrl+C 를 누르거나 이 창에서 \`npm run stop\` 을 실행한 뒤 다시 켜세요.\n`
-      : `\n${LOCAL_URL} 를 다른 프로그램이 이미 쓰고 있어 앱을 켤 수 없습니다.\n`);
+      ? t("cli.alreadyRunning", { pid: running.pid, startedAt: running.startedAt, url: LOCAL_URL })
+      : t("cli.portInUse", { url: LOCAL_URL }));
     process.exit(1);
   }
-  console.error(`\n로컬 서버를 시작할 수 없습니다: ${code || failure?.message || "알 수 없는 오류"}\n`);
+  console.error(t("cli.startFailed", { reason: code || failure?.message || t("cli.unknownError") }));
   process.exit(1);
 });
 
@@ -205,15 +206,14 @@ function isFirstUse() {
 export function startServer() {
   server.listen(PORT, HOST, () => {
     const line = "─".repeat(58);
-    const first = isFirstUse();
-    console.log(`\n${line}\n 대화 정리 앱이 실행 중입니다 (프로세스 ${process.pid})\n 주소: ${LOCAL_URL}\n`
-      + ` 이 터미널 창이 앱입니다. 창을 닫거나 Ctrl+C 를 누르면 앱이 종료됩니다.\n\n`
-      + ` 다음: chatgpt.com 에 로그인한 탭에서 북마클릿(ChatGPT → 대화 정리)을 누르세요.\n`
-      + ` 그러면 '대화 정리' 창이 열리고, 정리 작업은 그 창 하나에서 합니다.\n`
-      + (first ? ` (처음이면 북마클릿 설치 안내를 브라우저에 열었습니다: ${LOCAL_URL}/auth/bookmarklet)\n` : "")
-      + `${line}\n`);
-    // 브라우저 창을 미리 열지 않는다(정리 창은 북마클릿이 연다). 처음 쓰는 사람에게만 북마클릿 설치 안내를 보여 준다.
-    if (!NO_OPEN && first) revealInBrowser(`${LOCAL_URL}/auth/bookmarklet`);
+    console.log(`\n${line}\n${t("cli.started", { pid: process.pid, url: LOCAL_URL, bookmarklet: t("bookmarklet.name") })}`);
+    // 정리 창은 북마클릿이 연다. 첫 실행에는 북마클릿 설치 안내를 연다.
+    if (!NO_OPEN && isFirstUse()) {
+      const installUrl = `${LOCAL_URL}/auth/bookmarklet`;
+      console.log(t("cli.installBookmarklet", { url: installUrl }));
+      revealInBrowser(installUrl);
+    }
+    console.log(`${line}\n`);
   });
 
   // 터미널 창을 닫으면(SIGHUP) 앱도 함께 종료된다. 창이 이미 없어져 출력이 실패해도 종료를 막지 않는다.

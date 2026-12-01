@@ -12,6 +12,7 @@ import { sha256 } from "../src/content-hash.js";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 async function startDev(port, extraArgs = [], env = {}) {
+  const base = `http://127.0.0.1:${port}`;
   const child = spawn(process.execPath, [join(ROOT, "dev", "fake-server.js"), ...extraArgs], {
     cwd: ROOT, env: { ...process.env, MAINTENANCE_PORT: String(port), ...env }, stdio: ["ignore", "pipe", "pipe"],
   });
@@ -20,14 +21,13 @@ async function startDev(port, extraArgs = [], env = {}) {
     const timer = setTimeout(() => reject(new Error(`dev server did not start: ${output}`)), 20000);
     child.stdout.on("data", (chunk) => {
       output += chunk;
-      if (output.includes("이 터미널 창이 앱입니다")) { clearTimeout(timer); resolve(); }
+      if (output.includes(base)) { clearTimeout(timer); resolve(); }
     });
     child.stderr.on("data", (chunk) => { output += chunk; });
     child.on("exit", (code) => reject(new Error(`dev server exited ${code}: ${output}`)));
   });
   // 시작에 실패해도 자식 프로세스를 남기지 않는다(남으면 다음 시험이 같은 포트에서 막힌다).
   try { await ready; } catch (error) { child.kill("SIGKILL"); throw error; }
-  const base = `http://127.0.0.1:${port}`;
   const call = async (path, body = null) => {
     const response = await fetch(`${base}${path}`, body === null ? {} : {
       method: "POST", headers: { "Content-Type": "application/json", Origin: base }, body: JSON.stringify(body) });
