@@ -55,7 +55,7 @@ function render() {
   renderNow();
   renderSteps();
   const step = currentStep();
-  const key = `${step}:${Boolean(s?.relay?.connected)}:${s?.run?.id || ""}:${s?.run?.hasProposal}:${s?.job?.id || ""}:${s?.report?.finishedAt || ""}`;
+  const key = `${step}:${Boolean(s?.relay?.connected)}:${s?.run?.id || ""}:${s?.run?.hasProposal}:${s?.job?.id || ""}:${s?.report?.finishedAt || ""}:${s?.knownProjects?.updatedAt || ""}`;
   if (key !== S.panelKey) { S.panelKey = key; S.live = []; buildPanel(step); }
   for (const update of S.live) update();
   renderRecent();

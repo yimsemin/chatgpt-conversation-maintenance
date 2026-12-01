@@ -7,13 +7,18 @@ import { $, ask, dotted, fill, h } from "/assets/dom.js";
 import { projectIdFromLink } from "/assets/shared/project-link.js";
 import { api, fail, post, toast } from "/assets/net.js";
 import { refreshSession } from "/assets/session-client.js";
-import { skippedCallout } from "/assets/panel-scan.js";
+import { skippedCallout, startProjectList } from "/assets/panel-scan.js";
 
 // ---------- step 3: review ----------
 export async function loadReview() {
   try {
     const [proposal, catalog] = await Promise.all([api("/maintenance/proposal"), api("/maintenance/catalog")]);
-    S.proposal = proposal; S.catalog = catalog;
+    S.proposal = proposal;
+    const projects = new Map((catalog.projects || []).map((p) => [p.projectName, p]));
+    for (const { name } of S.session?.knownProjects?.projects || []) {
+      if (!projects.has(name)) projects.set(name, { projectName: name, conversationCount: null });
+    }
+    S.catalog = { ...catalog, projects: [...projects.values()] };
     if (!proposal.ready) { fill($("panel"), h("p", { text: t("review.noProposal") })); return; }
     loadOverrides();
     drawReview();
@@ -137,9 +142,16 @@ function syncApplyBar() {
 
 // 삭제후보를 옮겨 둘 프로젝트. auto 는 기본 이름의 삭제후보 프로젝트(없으면 새로 만든다).
 // fixed 는 정해 둔 프로젝트이고, 이번 확인에서 본 프로젝트 목록에 없으면 기본 이름의 삭제후보 프로젝트를 새로 만들어 옮긴다.
+function defaultTrashProject() {
+  const tracked = S.session?.trash?.project;
+  if (tracked) return tracked;
+  const decoratedName = `♻️ ${S.trashDefault}`;
+  return S.catalog?.projects?.some((p) => p.projectName === decoratedName) ? decoratedName : S.trashDefault;
+}
+
 function trashTarget() {
   const tracked = S.session?.trash;
-  const defaultProject = tracked?.project || S.trashDefault;
+  const defaultProject = defaultTrashProject();
   if (tracked?.count > 0) return { name: defaultProject, fallback: false };
   if (S.trash.mode === "fixed") {
     const exists = (S.catalog?.projects || []).some((project) => project.projectName === S.trash.name);
@@ -176,7 +188,8 @@ function trashControl(candidates) {
     onchange: () => set({ mode: value, permanent: false }) });
   // 정해 둔 프로젝트는 이름을 손으로 쓰지 않고 목록에서 고른다. 목록에 없으면 새 이름으로 만들거나 프로젝트 링크를 붙여 넣는다.
   const known = S.session?.knownProjects?.projects || [];
-  const names = [...new Set([...known.map((p) => p.name), ...(S.catalog?.projects || []).map((p) => p.projectName)])].filter((n) => n !== S.trashDefault);
+  const defaultProject = defaultTrashProject();
+  const names = (S.catalog?.projects || []).map((p) => p.projectName);
   const NEW = "__new__";
   const isListed = names.includes(S.trash.name);
   const select = h("select", { "aria-label": t("review.trashProjectLabel"), "data-fk": "trash:project", onchange: (e) => {
@@ -190,13 +203,16 @@ function trashControl(candidates) {
     const id = projectIdFromLink(e.target.value); e.target.value = "";
     const project = id ? known.find((p) => p.id === id) : null;
     if (!id) toast(t("review.notProjectLink"), t("review.pasteUrlHelp"));
-    else if (!project) toast(t("review.projectNotInList"), t("review.refreshListHint"));
+    else if (!project) toast(t("review.projectNotInList"), t("scan.refreshListHint"));
     else set({ mode: "fixed", name: project.name, permanent: false, choosingNew: false });
   } });
   const target = trashTarget();
   return h("div", { class: "callout" },
     h("strong", { text: t("review.trashHandling") }),
-    h("label", { class: "check" }, radio("auto"), t("review.moveToDefault", { project: S.session?.trash?.project || S.trashDefault })),
+    lockedProject ? null : h("button", { class: "btn ghost", type: "button", disabled: !S.session?.relay?.connected, onclick: startProjectList },
+      t(S.session?.knownProjects?.updatedAt ? "scan.refreshProjectList" : "scan.loadProjectList")),
+    h("label", { class: "check" }, radio("auto"),
+      t(names.includes(defaultProject) || lockedProject ? "review.moveToExistingDefault" : "review.moveToDefault", { project: defaultProject })),
     lockedProject ? h("p", { class: "small muted", text: t("review.existingTrashProject") })
       : h("label", { class: "check" }, radio("fixed"), t("review.moveToChosen")),
     mode === "fixed" && !S.trash.permanent ? [

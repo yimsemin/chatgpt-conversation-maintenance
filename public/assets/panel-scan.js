@@ -186,7 +186,7 @@ async function startPartialScan() {
   try { S.forceStep = null; await post("/maintenance/scan/partial"); await refreshSession(); } catch (e) { fail(e); }
 }
 
-async function startProjectList() {
+export async function startProjectList() {
   try { await post("/maintenance/projects"); await refreshSession(); } catch (e) { fail(e); }
 }
 
