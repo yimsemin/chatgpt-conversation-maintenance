@@ -1,8 +1,16 @@
 /* 화면 규칙 (이 파일의 모든 값은 아래 토큰에서 나온다. 북마클릿 안내 페이지도 이 파일을 쓴다)
    간격  8px 배수: --s1 8 · --s2 16 · --s3 24 · --s4 40
-   글자  4단계: 제목 24 · 소제목 18 · 본문 15 · 보조 13. 제목류만 명조(--serif), 나머지는 시스템 고딕
+   글자  Pretendard Variable, 제목 24 · 소제목 18 · 본문과 보조 16
    면    카드 하나(상태 → 단계 → 작업). 도움말·고급은 카드 밖에서 구분선 목록으로. 강조는 .callout 하나만 쓴다.
    버튼  채운 버튼(.btn)은 한 화면에 주 동작 하나, 보조는 .btn.ghost, 목록 안의 반복 동작은 .btn.link */
+@font-face {
+  font-family: "Pretendard Variable";
+  src: url("./pretendard-variable.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 45 920;
+  font-display: swap;
+}
+
 :root, :root[data-theme="dark"] {
   color-scheme: dark;
   --bg:#16140f; --surface:#1e1b15; --surface2:#28241b; --line:#3a3429; --text:#ece6d8; --muted:#a59d8a;
@@ -14,17 +22,17 @@
   --accent:#1f5f5b; --accent-ink:#fbf9f4; --good:#3b7a4d; --warn:#946614; --danger:#b23a2e;
 }
 :root { --s1:8px; --s2:16px; --s3:24px; --s4:40px; --radius:8px; --w:min(960px,calc(100% - 32px));
-  --fs-title:24px; --fs-h2:18px; --fs-body:16px; --fs-meta:16px;
-  --serif:"Iowan Old Style","Palatino Linotype",AppleMyungjo,Batang,"Noto Serif KR",serif; }
+  --fs-title:24px; --fs-h2:18px; --fs-body:16px; --fs-meta:16px; }
 * { box-sizing: border-box; }
 body { margin:0; background:var(--bg); color:var(--text); font-size:var(--fs-body); line-height:1.65; word-break:keep-all; overflow-wrap:break-word;
-  font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Segoe UI",sans-serif; }
+  font-family:"Pretendard Variable",system-ui,sans-serif; }
+code, pre { font-family:inherit; }
 [hidden] { display:none !important; }
 a { color:var(--accent); } a.btn { color:var(--accent-ink); } a.btn.ghost { color:var(--text); }
 code { background:var(--surface2); padding:1px 6px; border-radius:4px; font-size:var(--fs-meta); }
 .muted { color:var(--muted); } .small { font-size:var(--fs-meta); }
 h1, h2, h3 { margin:0; }
-h1, h2 { font-family:var(--serif); letter-spacing:-.01em; }
+h1, h2 { letter-spacing:-.01em; }
 h1 { font-size:var(--fs-title); }
 /* 줄바꿈은 어절 단위(keep-all)를 유지한 채 모양만 다듬는다: 제목은 균형, 설명 문장은 고아 줄 방지. */
 h1, h2, .now .headline, .panel .lead { text-wrap:balance; }
@@ -53,7 +61,7 @@ main > * + * { margin-top:var(--s3); }
 
 /* ---- 상태(hero) ---- */
 .now { display:flex; gap:var(--s2); align-items:center; justify-content:space-between; flex-wrap:wrap; }
-.now .headline { font-family:var(--serif); font-size:var(--fs-title); font-weight:700; letter-spacing:-.01em; margin:0; line-height:1.4; }
+.now .headline { font-size:var(--fs-title); font-weight:700; letter-spacing:-.01em; margin:0; line-height:1.4; }
 .now .sub { color:var(--muted); margin:0; font-size:var(--fs-body); }
 
 /* ---- 단계: 번호 원 + 연결선. 지난 단계는 ✓, 지금 단계는 채운 원 ---- */
@@ -130,7 +138,7 @@ input.invalid { border-color:var(--danger); }
 .bar.waiting > i { background:var(--warn); }
 .bar.indeterminate > i { width:35%; animation:slide 1.4s infinite ease-in-out; }
 @keyframes slide { 0% { margin-left:-35%; } 100% { margin-left:100%; } }
-.log { font:var(--fs-meta)/1.7 ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--muted); background:var(--surface2); border-radius:var(--radius); padding:10px 14px; max-height:220px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
+.log { font-size:var(--fs-meta); line-height:1.7; color:var(--muted); background:var(--surface2); border-radius:var(--radius); padding:10px 14px; max-height:220px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
 .log .rl { color:var(--warn); } .log .er { color:var(--danger); }
 
 /* ---- 표·목록 ---- */
