@@ -263,6 +263,7 @@ test("when a title changes after review, apply stops with a rescan recovery and 
     await untilProposal(dev);
     const failed = await dev.waitJob((await dev.call("/maintenance/apply", { confirmDeletes: true })).jobId, 60000);
     assert.equal(failed.ok, false);
+    assert.equal(failed.error.code, "STALE_TITLE");
     assert.equal(failed.error.explain.recovery, "rescan");
     assert.match(failed.error.explain.title, /제목이 바뀌어/);
     let session = await dev.get("/maintenance/session");

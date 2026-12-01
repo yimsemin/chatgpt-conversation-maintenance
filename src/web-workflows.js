@@ -257,10 +257,12 @@ function compilePlans({ pointer, files, job }) {
 
 // 적용 줄에 쓰는 동작 종류와 실패 이유(영어 내부 문구를 사용자 말로).
 const actionVerb = (event) => (event.decision === "delete" ? "delete" : event.newTitle ? "rename" : "keep");
-function friendlyReason(reason) {
+function friendlyReason(reason, kind) {
+  if (kind === KIND.staleTitle || kind === KIND.renameVerification) return message("workflow.staleTitle");
+  if (kind === KIND.rateLimited) return message("workflow.rateLimit");
   const text = String(reason || "").trim();
-  if (/title does not match|Rename verification failed/i.test(text)) return message("workflow.staleTitle");
-  if (/429|rate.?limit/i.test(text)) return message("workflow.rateLimit");
+  if (!kind && /title does not match|Rename verification failed/i.test(text)) return message("workflow.staleTitle");
+  if (!kind && /429|rate.?limit/i.test(text)) return message("workflow.rateLimit");
   return text.slice(0, 120) || message("workflow.unknownReason");
 }
 
@@ -283,7 +285,7 @@ async function applyManagementPlans({ files, api, accountId, job }) {
           done += 1;
           const kind = actionVerb(event);
           if (event.ok) jobItem(job, kind, { title: event.title, to: kind === "rename" ? event.newTitle : "" });
-          else jobItem(job, kind, { ok: false, title: event.title, reason: friendlyReason(event.error) });
+          else jobItem(job, kind, { ok: false, title: event.title, reason: friendlyReason(event.error, event.errorKind) });
           reportProgress(job, { phase: "apply-plan", total: planTotal, index: Math.min(planTotal, base + done), item: job.currentItem });
         }
         if (event.type === "batch-start" || event.type === "batch-finish") {
@@ -292,7 +294,7 @@ async function applyManagementPlans({ files, api, accountId, job }) {
             : message(event.ok ? "workflow.batchFinish" : "workflow.batchFail", { count: event.actions }));
         }
       } });
-    assert(applied.ok, applied.error || message("workflow.applyFailed"));
+    assert(applied.ok, applied.error || message("workflow.applyFailed"), applied.errorKind);
   });
   job.currentItem = null;
 }
@@ -332,7 +334,8 @@ async function routingStage({ files, api, accountId, job }) {
             : message("workflow.projectFinish", { project: event.projectName }));
         } });
       const failed = routed.results?.find((item) => !item.ok);
-      if (failed) jobItem(job, moveKind(), { ok: false, title: movingTitle, reason: friendlyReason(failed.error) });
+      if (failed) jobItem(job, moveKind(), { ok: false, title: movingTitle, reason: friendlyReason(failed.error, failed.errorKind) });
+      if (failed?.errorKind === KIND.staleTitle) assert(routed.ok, failed.error, failed.errorKind);
       assert(routed.ok, message("workflow.moveFailed", { reason: failed?.error || "" }));
     });
     job.currentItem = null;

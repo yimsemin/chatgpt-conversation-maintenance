@@ -5,16 +5,16 @@ import { fallbackLocale, message, messageText } from "./i18n.js";
 // 순서가 중요하다: 더 구체적인 패턴이 앞에 온다.
 // recovery: 화면이 오류 옆에 보여 줄 "다시 시작" 동작. rescan = 같은 범위를 다시 수집해 최신 상태를 읽는다.
 const RULES = [
-  { test: /Remote title does not match|Backup title does not match|Remote conversation ID does not match/i,
+  { kind: KIND.staleTitle, test: /Remote title does not match|Backup title does not match|Remote conversation ID does not match/i,
     key: "staleTitle",
     recovery: "rescan" },
-  { test: /Uncertain in-progress receipt actions/i,
+  { kind: KIND.uncertainWrite, test: /Uncertain in-progress receipt actions/i,
     key: "uncertainWrite" },
   { test: /\block\b/i,
     key: "locked" },
-  { test: /HTTP 40[13]|accessToken|session lookup|session has no access token/i,
+  { kind: KIND.remoteAuth, test: /HTTP 40[13]|accessToken|session lookup|session has no access token/i,
     key: "auth" },
-  { test: /HTTP 429|rate.?limit|429/i,
+  { kind: KIND.rateLimited, test: /HTTP 429|rate.?limit|429/i,
     key: "limited" },
   { kind: KIND.relayTimeout, test: /timed out|HTTP 599|page-timeout/i,
     key: "timeout" },
@@ -23,7 +23,7 @@ const RULES = [
     recovery: "rescan" },
   { kind: KIND.relayDown, test: /relay.*not connected|ChatGPT relay page/i,
     key: "relayDown" },
-  { test: /HTTP 5\d\d/i,
+  { kind: KIND.remoteServer, test: /HTTP 5\d\d/i,
     key: "remote" },
   { key: "cancelled" }, // 문장이 아니라 diagnostic(error.cancelled.title)로만 알아본다.
   { test: /INTERRUPTED/,
@@ -33,7 +33,7 @@ const RULES = [
 export function explainError(text, diagnostic, kind = null) {
   const rule = diagnostic
     ? RULES.find(({ key }) => diagnostic.key === `error.${key}.title`)
-    : (kind && RULES.find((item) => item.kind === kind)) || RULES.find(({ test }) => test?.test(String(text || "")));
+    : kind ? RULES.find((item) => item.kind === kind) : RULES.find(({ test }) => test?.test(String(text || "")));
   const titleContent = diagnostic || message(rule ? `error.${rule.key}.title` : "error.generic.title");
   const actionContent = message(rule ? `error.${rule.key}.action` : "error.generic.action");
   return {

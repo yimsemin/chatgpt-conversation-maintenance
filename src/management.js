@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 
 import { assert } from "./assert.js";
+import { KIND, httpFailureKind } from "./error-kinds.js";
 import { writeJsonAtomic } from "./fs-json.js";
 import { ACCOUNT_ID, CONVERSATION_ID } from "./ids.js";
 
@@ -92,7 +93,7 @@ export function inspectConversationBackup(action) {
 
   const backupId = data?.conversation_id || data?.id;
   assert(backupId === action.conversationId, `Backup conversation ID does not match ${action.conversationId}`);
-  assert(data?.title === action.expectedTitle, `Backup title does not match ${action.conversationId}`);
+  assert(data?.title === action.expectedTitle, `Backup title does not match ${action.conversationId}`, KIND.staleTitle);
   assert(data?.mapping && typeof data.mapping === "object" && Object.keys(data.mapping).length > 0,
     `Backup has no conversation mapping: ${action.conversationId}`);
   const backupSha256 = createHash("sha256").update(raw).digest("hex");
@@ -139,8 +140,8 @@ export function prepareManagementWorkflow(rawManifest) {
 
 function remoteConversation(data, action) {
   const remoteId = data?.conversation_id || data?.id;
-  assert(remoteId === action.conversationId, `Remote conversation ID does not match ${action.conversationId}`);
-  assert(data?.title === action.expectedTitle, `Remote title does not match ${action.conversationId}`);
+  assert(remoteId === action.conversationId, `Remote conversation ID does not match ${action.conversationId}`, KIND.staleTitle);
+  assert(data?.title === action.expectedTitle, `Remote title does not match ${action.conversationId}`, KIND.staleTitle);
   return {
     title: data.title,
     isArchived: data.is_archived === true,
@@ -151,16 +152,16 @@ function remoteConversation(data, action) {
 async function readRemote(api, action) {
   const response = await api.getConversation(action.conversationId);
   assert(response && typeof response === "object", `Invalid API response for ${action.conversationId}`);
-  assert(response.ok, `Could not read ${action.conversationId}: HTTP ${response.status}`);
+  assert(response.ok, `Could not read ${action.conversationId}: HTTP ${response.status}`, httpFailureKind(response.status));
   return remoteConversation(response.data, action);
 }
 
 async function verifyRename(api, action) {
   const response = await api.getConversation(action.conversationId);
-  assert(response.ok, `Could not verify renamed conversation ${action.conversationId}: HTTP ${response.status}`);
+  assert(response.ok, `Could not verify renamed conversation ${action.conversationId}: HTTP ${response.status}`, httpFailureKind(response.status));
   const id = response.data?.conversation_id || response.data?.id;
   assert(id === action.conversationId, `Rename verification returned a different conversation ID`);
-  assert(response.data?.title === action.newTitle, `Rename verification failed for ${action.conversationId}`);
+  assert(response.data?.title === action.newTitle, `Rename verification failed for ${action.conversationId}`, KIND.renameVerification);
   // 제목 변경은 수정 시각을 바꾼다. 바꾼 대화끼리의 목록 순서를 나중에 확인할 수 있게 그 시각을 영수증에 남긴다.
   return response.data?.update_time ?? null;
 }
@@ -168,7 +169,7 @@ async function verifyRename(api, action) {
 async function verifyDelete(api, action) {
   const response = await api.getConversation(action.conversationId);
   if (!response.ok && (response.status === 404 || response.status === 410)) return "not-found";
-  assert(response.ok, `Could not verify deleted conversation ${action.conversationId}: HTTP ${response.status}`);
+  assert(response.ok, `Could not verify deleted conversation ${action.conversationId}: HTTP ${response.status}`, httpFailureKind(response.status));
   assert(response.data?.is_visible === false, `Delete verification failed for ${action.conversationId}`);
   return "not-visible";
 }
@@ -265,7 +266,7 @@ export async function runManagementWorkflow({ manifest: rawManifest, accountId, 
     delete receipt.currentActions;
     writeJsonAtomic(receiptFile, receipt);
     onProgress({ type: "action-finish", done: receipt.results.length, total: manifest.actions.length, title: action.expectedTitle,
-      newTitle: action.newTitle, decision: action.decision, ok: result.ok === true, error: result.error });
+      newTitle: action.newTitle, decision: action.decision, ok: result.ok === true, error: result.error, errorKind: failure?.kind });
   }
 
   let done = 0;
@@ -297,5 +298,6 @@ export async function runManagementWorkflow({ manifest: rawManifest, accountId, 
     receiptFile,
     results: receipt.results,
     ...(failure ? { error: failure.message } : {}),
+    ...(failure?.kind ? { errorKind: failure.kind } : {}),
   };
 }

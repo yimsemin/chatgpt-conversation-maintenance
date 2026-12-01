@@ -9,6 +9,7 @@ import { runFiles } from "./run-files.js";
 import { readJson, writeJsonAtomic } from "./fs-json.js";
 import { resolveDataDir, runsDir } from "./data-dir.js";
 import { CONFIG } from "./config.js";
+import { KIND } from "./error-kinds.js";
 import { explainError } from "./errors.js";
 import { localizedError, message as messageOf } from "./i18n.js";
 
@@ -92,7 +93,11 @@ function safeText(value, workspace = "") {
   return text.slice(0, 3000);
 }
 
-function errorCode(message) {
+function errorCode(message, kind) {
+  if (kind === KIND.staleTitle) return "STALE_TITLE";
+  if (kind === KIND.rateLimited) return "RATE_LIMITED";
+  if (kind === KIND.remoteAuth) return "AUTH_INVALID";
+  if (kind) return "WORKFLOW_FAILED";
   const value = String(message).toLowerCase();
   if (value.includes("session") || value.includes("accesstoken") || value.includes("http 401")) return "AUTH_INVALID";
   if (value.includes("lock")) return "LOCK_UNAVAILABLE";
@@ -107,7 +112,7 @@ export function createSafeDiagnostic(stage, error, workspace, runId = null) {
   const message = safeText(error?.message || error, workspace);
   return {
     stage,
-    code: errorCode(message),
+    code: errorCode(message, error?.kind),
     runId,
     occurredAt: new Date().toISOString(),
     message,

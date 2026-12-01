@@ -3,6 +3,7 @@ import { isAbsolute, join, resolve } from "node:path";
 
 import { assert } from "./assert.js";
 import { discoverProjects } from "./catalog.js";
+import { KIND, httpFailureKind } from "./error-kinds.js";
 import { exactKeys } from "./exact-keys.js";
 import { writeJsonAtomic } from "./fs-json.js";
 import { ACCOUNT_ID, CONVERSATION_ID, PROJECT_ID } from "./ids.js";
@@ -117,11 +118,11 @@ function findTargetProject(projects, target) {
 
 function conversationPlacement(response, action, targetProjectId = null) {
   assert(response && typeof response === "object", `Invalid response for ${action.conversationId}`);
-  assert(response.ok, `Could not read ${action.conversationId}: HTTP ${response.status}`);
+  assert(response.ok, `Could not read ${action.conversationId}: HTTP ${response.status}`, httpFailureKind(response.status));
   const data = response.data;
   const id = data?.conversation_id || data?.id;
-  assert(id === action.conversationId, `Remote conversation ID does not match ${action.conversationId}`);
-  assert(data?.title === action.expectedTitle, `Remote title does not match ${action.conversationId}`);
+  assert(id === action.conversationId, `Remote conversation ID does not match ${action.conversationId}`, KIND.staleTitle);
+  assert(data?.title === action.expectedTitle, `Remote title does not match ${action.conversationId}`, KIND.staleTitle);
   assert(data?.is_visible !== false, `Conversation is not visible: ${action.conversationId}`);
   const currentGizmoId = data?.gizmo_id || null;
   const currentProjectId = PROJECT_ID.test(currentGizmoId || "") ? currentGizmoId : null;
@@ -357,6 +358,7 @@ export async function runProjectPlacementWorkflow({
       phase: "apply",
       planDigest,
       error: error.message,
+      ...(error.kind ? { errorKind: error.kind } : {}),
       results: receipt.results,
       receiptFile,
     };
