@@ -2,9 +2,12 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test, { describe } from "node:test";
+import { buildBrief, formatBrief } from "../src/brief.js";
+import { sha256 } from "../src/content-hash.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -115,20 +118,63 @@ test("unassigned conversations can be reviewed and applied through an automatic 
 });
 
 test("the project picker and scoped scan expose the selected project and its exact candidate count", async () => {
-  await withDev(18608, [], { MAINTENANCE_REQUEST_DELAY_MS: "0" }, async (dev) => {
+  await withDev(18608, ["--manual-proposal"], { MAINTENANCE_REQUEST_DELAY_MS: "0" }, async (dev) => {
     const listed = await dev.waitJob((await dev.call("/maintenance/projects", {})).jobId);
     assert.equal(listed.ok, true, JSON.stringify(listed.error));
     const name = "업무 프로젝트";
     assert.ok((await dev.get("/maintenance/session")).knownProjects.projects.some((project) => project.name === name));
     const project = await dev.waitJob((await dev.call("/maintenance/scan", { scope: { kind: "project", projectNames: [name] } })).jobId);
     assert.equal(project.ok, true, JSON.stringify(project.error));
-    const session = await untilProposal(dev);
+    const session = await dev.get("/maintenance/session");
+    assert.equal(session.step, "proposal");
     assert.equal(session.run.candidates, 11);
     const catalog = await dev.get("/maintenance/catalog");
     assert.equal(catalog.conversations.length, 11);
     assert.ok(catalog.conversations.every((item) => item.projectName === name));
     const knownCounts = catalog.projects.filter((item) => item.conversationCount !== null);
     assert.deepEqual(knownCounts, [{ projectName: name, conversationCount: 11 }]);
+
+    const defaults = { titlesOnly: false, existingProjectsOnly: true, noTrashSuggestions: false };
+    assert.deepEqual(session.run.proposalOptions, defaults);
+    const { run } = await dev.get("/maintenance/proposal");
+    const brief = () => formatBrief(buildBrief({ appRoot: join(run.runDir, "..", "..", "..") }));
+    assert.match(brief(), /새 프로젝트를 제안하지 않는다/);
+
+    const inventory = JSON.parse(readFileSync(run.inventoryPath, "utf8"));
+    const proposal = {
+      version: 1, kind: "classification-proposals",
+      inventoryDigest: sha256(readFileSync(run.inventoryPath)),
+      scope: { candidateCount: inventory.conversations.length },
+      items: inventory.conversations.map((item) => ({
+        conversationId: item.conversationId, currentTitle: item.title, projectName: item.projectName, reasons: item.reasons,
+        suggestedDecision: "keep", suggestedProjectAction: "keep-current", suggestedProjectName: name,
+        projectRationale: "현재 프로젝트 유지", confidence: "high", rationale: "모의 분류",
+      })),
+    };
+    const paste = (overrides = {}) => dev.call("/maintenance/proposal", {
+      proposalJson: JSON.stringify({
+        ...proposal, items: [{ ...proposal.items[0], ...overrides }, ...proposal.items.slice(1)],
+      }),
+    });
+    const saveOptions = (options) => dev.call("/maintenance/proposal/options", { runId: run.runId, options });
+    const moveTo = (project) => ({ suggestedProjectName: project, suggestedProjectAction: "manual-move" });
+    const deletion = { suggestedDecision: "delete", suggestedProjectName: null, suggestedProjectAction: "none", projectRationale: null };
+
+    await assert.rejects(() => paste(moveTo("새 프로젝트")), /새 프로젝트가 제안/);
+    const options = { ...defaults, existingProjectsOnly: false, noTrashSuggestions: true };
+    assert.deepEqual(await saveOptions(options), options);
+    assert.deepEqual((await dev.get("/maintenance/session")).run.proposalOptions, options);
+    await assert.rejects(() => paste(deletion), /삭제후보로 제안/);
+    assert.equal((await dev.get("/maintenance/proposal")).ready, false);
+
+    await saveOptions({ ...options, titlesOnly: true });
+    assert.match(brief(), /제목만 정리한다/);
+    assert.doesNotMatch(brief(), /삭제후보를 제안하지 않는다/);
+    assert.ok((await dev.get("/maintenance/proposal")).claudePrompt.includes("Only organize titles for this run"));
+    await assert.rejects(() => paste(moveTo("취미")), /제목만 정리해야/);
+    await assert.rejects(() => paste(deletion), /제목만 정리해야/);
+    assert.equal((await paste()).ready, true);
+    assert.equal((await dev.get("/maintenance/session")).step, "review");
   });
 });
 

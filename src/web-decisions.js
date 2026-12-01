@@ -1,6 +1,6 @@
 // 사용자의 결정을 검증·저장하고, 삭제후보 이동과 후속 실행을 준비한다.
 import { message, localizedError } from "./i18n.js";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { PHASE } from "./phases.js";
 import { basename, join } from "node:path";
 import { assert } from "./assert.js";
@@ -13,6 +13,8 @@ import { assertTrashProject, readTrash } from "./trash.js";
 import { readPointer, runId, writePointer } from "./web-common.js";
 import { readJson, writeJsonAtomic } from "./fs-json.js";
 import { proposalData } from "./web-views.js";
+import { validateProposalOptions } from "./proposal-options.js";
+import { validateClassificationProposals } from "./proposal-validation.js";
 
 // 화면에서 직접 만든 후보별 결정을 reviewed-decisions.json 형식으로 검증·변환한다.
 // 규칙은 decision-compile.js compileReviewedDecisions / finalize.js finalizeMaintenanceRun과 같다.
@@ -170,6 +172,17 @@ export function prepareTrashFollowUp(workspace, dataDir, inputs) {
     moves: decisions.decisions.filter((item) => item.decision === "keep" && item.projectName).length };
 }
 
+export function saveProposalOptions(workspace, dataDir, { runId, options }) {
+  const pointer = readPointer(workspace, dataDir);
+  assert(pointer && basename(pointer.runDir) === runId, message("error.proposalOptionsRunChanged"));
+  const files = runFiles(pointer.runDir);
+  assert(pointer.phase === PHASE.AWAITING_PROPOSAL && !existsSync(pointer.proposalPath || files.proposal),
+    message("error.proposalOptionsRunChanged"));
+  const saved = validateProposalOptions(options);
+  writeJsonAtomic(files.proposalOptions, saved);
+  return saved;
+}
+
 export function savePastedProposal(workspace, dataDir, proposalJson) {
   const pointer = readPointer(workspace, dataDir);
   assert(pointer, message("error.collectFirst"));
@@ -181,6 +194,7 @@ export function savePastedProposal(workspace, dataDir, proposalJson) {
   assert(parsed && typeof parsed === "object" && !Array.isArray(parsed),
     message("error.invalidProposal"));
   const proposalPath = pointer.proposalPath || runFiles(pointer.runDir).proposal;
+  validateClassificationProposals(pointer.inventoryPath, proposalPath, { pastedProposal: parsed });
   writeJsonAtomic(proposalPath, parsed);
   return proposalData(workspace, dataDir);
 }

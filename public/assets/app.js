@@ -55,7 +55,7 @@ function render() {
   renderNow();
   renderSteps();
   const step = currentStep();
-  const key = `${step}:${Boolean(s?.relay?.connected)}:${s?.run?.id || ""}:${s?.run?.hasProposal}:${s?.job?.id || ""}:${s?.report?.finishedAt || ""}`;
+  const key = `${step}:${Boolean(s?.relay?.connected)}:${s?.run?.id || ""}:${s?.run?.hasProposal}:${s?.job?.id || ""}:${s?.report?.finishedAt || ""}:${s?.knownProjects?.updatedAt || ""}`;
   if (key !== S.panelKey) { S.panelKey = key; S.live = []; buildPanel(step); }
   for (const update of S.live) update();
   renderRecent();
@@ -81,10 +81,14 @@ function renderFailure() {
   if (!show) { box.hidden = true; return; }
   const explain = errorExplanation(last.error) || { title: last.error?.message || t("app.jobFailed"), action: "" };
   const message = last.error?.message || "";
+  const interruptedScan = last.kind === "scan" && last.interrupted;
+  const title = interruptedScan ? t("error.interrupted.title") : explain.title;
+  const action = interruptedScan ? t("app.interruptedCollectionAction") : explain.action;
   // 제목과 원문이 같으면 한 번만 복사한다.
-  const copyText = [explain.title, message && message !== explain.title ? message : "", t("app.job", { kind: last.kind, when: last.startedAt || "" })].filter(Boolean).join("\n");
-  fill(box, h("strong", { text: explain.title }), h("p", { class: "small", text: explain.action }),
+  const copyText = [title, message && message !== title ? message : "", t("app.job", { kind: last.kind, when: last.startedAt || "" })].filter(Boolean).join("\n");
+  fill(box, h("strong", { text: title }), h("p", { class: "small", text: action }),
     h("div", { class: "row" },
+      interruptedScan && currentStep() !== "scan" ? restartButton("app.openCollectionScope") : null,
       explain.recovery === "rescan" ? h("button", { class: "btn", type: "button", disabled: !S.session.relay?.connected, onclick: async () => { S.dismissed.add(last.id); S.forceStep = null; S.view = null; if (S.session.run?.scope) { S.scope = { ...S.scope, ...S.session.run.scope }; } await startScan(); } }, t("app.collectSameScope")) : null,
       h("button", { class: "btn ghost", type: "button", onclick: (e) => { navigator.clipboard.writeText(copyText); e.target.textContent = t("app.copied"); } }, t("app.copy.error")),
       h("button", { class: "btn ghost", type: "button", onclick: () => { S.dismissed.add(last.id); render(); } }, t("app.close"))));
@@ -103,8 +107,8 @@ function renderTitle() {
 function isRelayOwnerWindow() { return window.name === "chatgptMaintenance" && Boolean(window.opener); }
 
 // 이 정리를 두고 다른 범위를 고르러 간다(새 수집을 시작하기 전에는 아무것도 버려지지 않는다).
-function restartButton() {
-  return h("button", { class: "btn ghost", type: "button", onclick: () => { S.forceStep = "scan"; S.view = null; S.panelKey = ""; render(); } }, t("app.chooseOtherScope"));
+function restartButton(label = "app.chooseOtherScope") {
+  return h("button", { class: "btn ghost", type: "button", onclick: () => { S.forceStep = "scan"; S.view = null; S.panelKey = ""; render(); } }, t(label));
 }
 
 function renderNow() {

@@ -50,7 +50,11 @@ test("the launcher serves the app from another working directory and manages a s
     const session = await (await fetch(`${base}/maintenance/session`)).json();
     assert.equal(session.run, null, "the test instance uses an empty workspace");
 
-    const second = run();
+    // Windows double-click startup used to return 0 even when Node failed (2026-12-01).
+    const launcherOptions = { cwd: ROOT, env: { ...process.env, MAINTENANCE_PORT: "18711" }, encoding: "utf8", timeout: 15000 };
+    const second = process.platform === "win32"
+      ? spawnSync("cmd.exe", ["/d", "/c", "start-local.cmd"], launcherOptions)
+      : process.platform === "darwin" ? spawnSync(join(ROOT, "start-local.command"), [], launcherOptions) : run();
     assert.equal(second.status, 1);
     assert.match(second.stderr, /이미 대화 정리 앱이 실행 중입니다/);
     assert.match(second.stderr, new RegExp(String(child.pid)));

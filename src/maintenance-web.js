@@ -9,7 +9,7 @@ import { readTrash } from "./trash.js";
 import { appFolders, createSafeDiagnostic, jsonResponse, readRequestJson } from "./web-common.js";
 import { createJob, jobLogFor, jobs, publicJob, relayAccountId, relayApi, startAsyncJob } from "./web-jobs.js";
 import { catalogData, proposalData, reportData, sessionData } from "./web-views.js";
-import { prepareTrashFollowUp, savePastedProposal, writeReviewedDecisions } from "./web-decisions.js";
+import { prepareTrashFollowUp, savePastedProposal, saveProposalOptions, writeReviewedDecisions } from "./web-decisions.js";
 import { applyWorkflow, partialScanWorkflow, trashSyncWorkflow, projectListWorkflow, scanWorkflow } from "./web-workflows.js";
 import { validateScope } from "./scan.js";
 
@@ -48,6 +48,7 @@ get("/maintenance/trash", (ctx) => {
 });
 post("/maintenance/trash/prepare", (ctx) => prepareTrashFollowUp(ctx.workspace, ctx.dataDir, ctx.body.decisions));
 post("/maintenance/proposal", (ctx) => savePastedProposal(ctx.workspace, ctx.dataDir, ctx.body.proposalJson));
+post("/maintenance/proposal/options", (ctx) => saveProposalOptions(ctx.workspace, ctx.dataDir, ctx.body));
 post("/maintenance/decisions", (ctx) =>
   writeReviewedDecisions(ctx.workspace, ctx.dataDir, ctx.body.decisions, ctx.body.trash || null));
 

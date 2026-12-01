@@ -7,6 +7,7 @@ import { join } from "node:path";
 
 import { assembleProposal } from "../src/overhaul.js";
 import { relayBroker } from "../src/remote-relay.js";
+import { readProposalOptions } from "../src/proposal-options.js";
 import { attachFakePage, createFakeChatGPT, fakeConversationId, fakeProjectId } from "../test/support/fake-chatgpt.js";
 
 process.argv.push("--no-open");
@@ -67,22 +68,27 @@ if (dropArg && !noRelay) {
 } else if (!noRelay) attachFakePage(relayBroker, fake);
 
 // 에이전트 역할: 분류 요청 상태가 되면 규칙으로 제안 파일을 만든다.
-setInterval(() => {
+if (!process.argv.includes("--manual-proposal")) setInterval(() => {
   try {
     const pointerPath = join(root, ".local", "maintenance-web.json");
     if (!existsSync(pointerPath)) return;
     const pointer = JSON.parse(readFileSync(pointerPath, "utf8"));
     if (pointer.phase !== "awaiting-proposal" || existsSync(pointer.proposalPath)) return;
     const inventory = JSON.parse(readFileSync(pointer.inventoryPath, "utf8"));
+    const options = readProposalOptions(pointer.runDir);
+    const destinations = options?.existingProjectsOnly ? inventory.projects.map((project) => project.projectName) : PROJECTS;
     const verdictsDir = join(pointer.runDir, "verdicts");
     mkdirSync(verdictsDir, { recursive: true });
     const verdicts = inventory.conversations.map((item, i) => {
       const junk = /테스트|임시/.test(item.title);
       const title = item.title.includes(" — ") ? null : `${item.title.replace(/[—]/g, "").trim()} — 정리한 결과`;
-      return junk ? { id: item.conversationId, decision: "delete", title, confidence: "high", why: "테스트·임시 대화" }
-        : { id: item.conversationId, decision: i % 5 === 0 ? "undecided" : "keep", title, project: PROJECTS[i % PROJECTS.length],
-          confidence: i % 5 === 0 ? "low" : "medium", why: "모의 분류", projectWhy: "모의 배치" };
-    }).map((v) => (v.decision === "undecided" ? { ...v, decision: "keep", confidence: "medium" } : v));
+      if (junk && !options?.titlesOnly && !options?.noTrashSuggestions) {
+        return { id: item.conversationId, decision: "delete", title, confidence: "high", why: "테스트·임시 대화" };
+      }
+      const project = options?.titlesOnly ? item.projectName : destinations[i % destinations.length];
+      return { id: item.conversationId, decision: "keep", title, project,
+        confidence: "medium", why: "모의 분류", projectWhy: "모의 배치" };
+    });
     writeFileSync(join(verdictsDir, "v.json"), JSON.stringify(verdicts));
     assembleProposal(pointer.inventoryPath, verdictsDir, pointer.proposalPath);
     console.log("[dev] 모의 에이전트가 proposal.json 을 만들었습니다");

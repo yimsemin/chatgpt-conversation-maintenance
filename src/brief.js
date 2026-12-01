@@ -10,6 +10,7 @@ import { resolveDataDir } from "./data-dir.js";
 import { lockStatus } from "./maintenance-lock.js";
 import { readTrash } from "./trash.js";
 import { translator } from "./i18n.js";
+import { proposalOptionInstructions, readProposalOptions } from "./proposal-options.js";
 
 // 새 대화(에이전트)가 코드를 탐색하지 않고 현재 상태와 다음 할 일을 바로
 // 알도록 하는 읽기 전용 요약이다. ChatGPT에 요청하지 않고 파일만 읽는다.
@@ -39,6 +40,7 @@ function describeRun(pointer) {
     inventoryPath: runFiles(runDir).inventory,
     promptPath: runFiles(runDir).prompt,
     hasProposal: existsSync(runFiles(runDir).proposal),
+    proposalOptions: pointer.phase === PHASE.AWAITING_PROPOSAL ? readProposalOptions(runDir) : null,
     proposalPath: runFiles(runDir).proposal,
     hasDecisions: existsSync(runFiles(runDir).decisions),
     receipts: countFiles(runFiles(runDir).receipts),
@@ -97,6 +99,7 @@ export function formatBrief(brief) {
     lines.push("최근 실행: 없음");
   }
   if (brief.trash) lines.push(`삭제후보: ${brief.trash.count}건 (ChatGPT 프로젝트 「${brief.trash.project}」) — 화면의 '삭제후보 확인'에서 사용자가 확정한다`);
+  for (const instruction of proposalOptionInstructions(brief.run?.proposalOptions, "ko")) lines.push(instruction);
   lines.push(`다음: [${brief.next.actor === "agent" ? "에이전트" : "사용자"}] ${brief.next.text}`);
   return lines.join("\n");
 }

@@ -11,6 +11,7 @@ export function runFiles(runDir) {
     review: join(runDir, "review.json"),
     prompt: join(runDir, "classification-prompt.md"),
     proposal: join(runDir, "proposal.json"),
+    proposalOptions: join(runDir, "proposal-options.json"),
     decisions: join(runDir, "reviewed-decisions.json"),
     plans: join(runDir, "plans"),
     routing: join(runDir, "routing.json"),

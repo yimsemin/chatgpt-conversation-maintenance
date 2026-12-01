@@ -40,4 +40,4 @@ macOS 또는 Windows에서 Node.js 24 이상과 ChatGPT에 로그인할 브라�
 
 ## 라이선스
 
-[MIT License](LICENSE)
+[MIT License](LICENSE) · [Pretendard 글꼴 라이선스](docs/PRETENDARD-LICENSE.txt)
