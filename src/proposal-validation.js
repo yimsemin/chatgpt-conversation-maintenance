@@ -1,9 +1,12 @@
 // AI 제안(proposal.json)이 인벤토리 해시·후보 전체성·제목 형식·프로젝트 조치 규칙을 지키는지 검증한다.
 import { readFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { assert } from "./assert.js";
 import { readJson } from "./fs-json.js";
 import { sha256, stableJson } from "./content-hash.js";
 import { isNormalizedTitle } from "./title-rules.js";
+import { message } from "./i18n.js";
+import { readProposalOptions } from "./proposal-options.js";
 
 const PROPOSAL_DECISIONS = new Set(["keep", "delete", "undecided"]);
 
@@ -29,11 +32,12 @@ function repeatsProjectName(title, projectName) {
   return topic.includes(core) || core.startsWith(topic);
 }
 
-export function validateClassificationProposals(inventoryPath, proposalPath) {
+export function validateClassificationProposals(inventoryPath, proposalPath, { pastedProposal } = {}) {
   const inventoryRaw = readFileSync(inventoryPath);
-  const proposalRaw = readFileSync(proposalPath);
+  const proposalRaw = pastedProposal === undefined ? readFileSync(proposalPath) : JSON.stringify(pastedProposal, null, 2);
   const inventory = readJson(inventoryPath, "Inventory");
-  const proposal = readJson(proposalPath, "Classification proposals");
+  const proposal = pastedProposal ?? readJson(proposalPath, "Classification proposals");
+  const options = readProposalOptions(dirname(inventoryPath));
   const inventoryDigest = sha256(inventoryRaw);
 
   assert(inventory?.version === 1 && inventory.kind === "conversation-maintenance-inventory",
@@ -63,6 +67,7 @@ export function validateClassificationProposals(inventoryPath, proposalPath) {
     "Every maintenance candidate must have exactly one proposal");
 
   const inventoryById = new Map(inventory.conversations.map((item) => [item.conversationId, item]));
+  const existingProjects = new Set(inventory.projects.map((project) => project.projectName));
   const candidateIds = new Set(inventoryById.keys());
   const finalTitles = new Map();
   const deletedIds = new Set();
@@ -96,6 +101,17 @@ export function validateClassificationProposals(inventoryPath, proposalPath) {
       assert(item.confidence !== "low", `${label} low-confidence proposals must remain undecided`);
     }
     decisionCounts[item.suggestedDecision]++;
+
+    if (options?.titlesOnly) {
+      assert(item.suggestedDecision === "keep" && (item.suggestedProjectName ?? null) === (source.projectName ?? null),
+        message("error.proposalTitlesOnly", { count: index + 1 }));
+    } else {
+      assert(!options?.noTrashSuggestions || item.suggestedDecision !== "delete",
+        message("error.proposalNoTrashSuggestions", { count: index + 1 }));
+      assert(!options?.existingProjectsOnly || !item.suggestedProjectName ||
+        item.suggestedProjectName === source.projectName || existingProjects.has(item.suggestedProjectName),
+        message("error.proposalExistingProjectsOnly", { count: index + 1 }));
+    }
 
     if (item.suggestedDecision === "delete") {
       // 삭제후보도 표준 제목을 갖는 것이 원칙이다(삭제후보 프로젝트로 옮긴 뒤 살릴 수도 있다).

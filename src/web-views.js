@@ -1,6 +1,7 @@
 import { summaryHeadline } from "./summary.js";
 // 화면이 읽는 데이터(세션·요약·보고서·분류안·카탈로그). 읽기 전용이다.
 import { existsSync } from "node:fs";
+import { proposalOptionInstructions, readProposalOptions } from "./proposal-options.js";
 import { runFiles } from "./run-files.js";
 import { basename, join } from "node:path";
 import { lockStatus } from "./maintenance-lock.js";
@@ -13,6 +14,7 @@ import { readTrash } from "./trash.js";
 import { findPartialScan } from "./scan.js";
 import { readKnownProjects } from "./known-projects.js";
 import { deriveStep, describeRelay } from "./session.js";
+import { PHASE } from "./phases.js";
 import { APP_ROOT, publicPointer, readPointer } from "./web-common.js";
 import { appStatus } from "./app-status.js";
 import { readJson } from "./fs-json.js";
@@ -44,6 +46,7 @@ export function sessionData(workspace, dataDir, locale) {
       skipped: pointer.result?.skipped || [],
       standardTitlesExcluded: pointer.result?.standardTitlesExcluded || 0,
       hasProposal: existsSync(proposalPath),
+      proposalOptions: pointer.phase === PHASE.AWAITING_PROPOSAL ? readProposalOptions(pointer.runDir) : null,
       hasDecisions: existsSync(runFiles(pointer.runDir).decisions),
       hasReport: existsSync(runFiles(pointer.runDir).report),
     };
@@ -127,6 +130,7 @@ function classificationPrompt(pointer, locale) {
     t("prompt.proposal", { path: proposalPath }), "",
     `## ${t("prompt.criteria")}`,
     ...classificationCriteria(locale).map((line) => `- ${line}`), "",
+    ...proposalOptionInstructions(readProposalOptions(pointer.runDir), locale),
     t("prompt.candidateScope"),
     t("prompt.proposalFields"),
     t("prompt.validateFile", { inventory: pointer.inventoryPath, proposal: proposalPath }),
@@ -141,6 +145,7 @@ function claudePrompt(pointer, locale) {
     return buildClaudePrompt(readJson(pointer.reviewPath, message("file.reviewInput")), {
       locale, inventoryPath: pointer.inventoryPath,
       proposalPath: pointer.proposalPath || runFiles(pointer.runDir).proposal,
+      options: readProposalOptions(pointer.runDir),
     });
   } catch { return null; }
 }

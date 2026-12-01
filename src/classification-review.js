@@ -1,11 +1,12 @@
 // 분류용 최소 입력(review.json) 생성과 요청문 작성. 대화 본문에서 현재 경로의 발췌만 뽑는다.
 import { readFileSync, statSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { assert } from "./assert.js";
 import { readJson, writeJsonAtomic, writeTextAtomic } from "./fs-json.js";
 import { attachmentReferenceCount, sha256 } from "./content-hash.js";
 import { translator, fallbackLocale } from "./i18n.js";
 import { classificationCriteria, CLASSIFICATION_PROPOSAL_SCHEMA } from "./classification-criteria.js";
+import { proposalOptionInstructions, readProposalOptions } from "./proposal-options.js";
 
 // review.json 절감: 후보 대화 본문은 앞/뒤 발췌만 담는다. 짧은 메시지는 전문,
 // 긴 메시지는 head+tail+chars, 메시지가 많은 대화는 앞뒤 몇 개만 두고 나머지는 개수로.
@@ -190,7 +191,7 @@ export function writeClassificationReview(inventoryPath, outputPath, now = () =>
 
 // Claude 전용 요청문: 규칙·프로젝트 문맥·후보 발췌를 한 덩어리에 담아 저장소
 // 문서 접근 없이도(예: claude.ai) 그대로 붙여넣어 분류할 수 있게 한다.
-export function buildClaudePrompt(review, { inventoryPath = null, proposalPath = null, locale = review?.locale || fallbackLocale } = {}) {
+export function buildClaudePrompt(review, { inventoryPath = null, proposalPath = null, locale = review?.locale || fallbackLocale, options = null } = {}) {
   assert(review?.version === 1 && review.kind === "classification-review",
     "Claude prompt requires a classification review");
   const t = translator(locale);
@@ -211,6 +212,7 @@ export function buildClaudePrompt(review, { inventoryPath = null, proposalPath =
   return [
     t("prompt.standaloneIntro"), "",
     `## ${t("prompt.criteria")}`, ...criteria.map((line) => `- ${line}`), "",
+    ...proposalOptionInstructions(options, locale),
     `## ${t("prompt.projectContext")}`, t("prompt.samples"),
     "```json", JSON.stringify(review.projects ?? [], null, 2), "```", "",
     `## ${t("prompt.candidates", { count })}`, t("prompt.excerpts"),
@@ -228,6 +230,7 @@ export function writeClaudePrompt(reviewPath, outputPath, { inventoryPath = "", 
   const text = buildClaudePrompt(review, {
     inventoryPath: inventoryPath ? resolve(inventoryPath) : null,
     proposalPath: proposalPath ? resolve(proposalPath) : null,
+    options: readProposalOptions(dirname(resolve(inventoryPath || reviewPath))),
   });
   writeTextAtomic(output, `${text}\n`, { exclusive: true });
   return { output, outputBytes: statSync(output).size, candidateCount: review.counts?.candidates ?? review.conversations.length };

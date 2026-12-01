@@ -15,6 +15,7 @@ import { RESUME_MAX_AGE_MS, findPartialScan, finishPartialScan, keptTitleMap, re
 import { prepareProjectRouting, projectRoutingStatus, runProjectRouting, validateProjectRouting } from "./project-routing.js";
 import { compileProjectRouting, compileReviewedDecisions } from "./decision-compile.js";
 import { writeClassificationReview } from "./classification-review.js";
+import { DEFAULT_PROPOSAL_OPTIONS } from "./proposal-options.js";
 import { addTrashed, assertTrashProject, readTrash, removeTrashed } from "./trash.js";
 import { collectScopedCatalog, listProjectsWithRecency } from "./catalog.js";
 import { readKnownProjects, rememberProjects, writeKnownProjects } from "./known-projects.js";
@@ -75,6 +76,7 @@ function publishScan({ workspace, dataDir, job, runDir, scanResult, scope }) {
   if (candidateCount > 0) {
     jobEvent(job, "review", message("workflow.prepareReview"));
     writeClassificationReview(inventoryPath, reviewPath, undefined, job.locale);
+    writeJsonAtomic(runFiles(runDir).proposalOptions, DEFAULT_PROPOSAL_OPTIONS);
     writePointer(workspace, pointer);
     job.result = { phase: PHASE.AWAITING_PROPOSAL, run: publicPointer({ ...pointer, updatedAt: new Date().toISOString() }) };
     jobEvent(job, "ready", message("workflow.ready", { count: candidateCount }));

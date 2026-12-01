@@ -113,6 +113,7 @@ Node에서 직접 호출하면 차단되므로 브라우저에서 원격 요청�
 | `runs/<id>/json/<대화 ID>.json`(후보 본문 사본) | `src/scan.js`, `src/web-decisions.js`(후속 실행) | `src/scan.js`(이어받기·이전 실행 재활용), `src/decision-compile.js`(삭제 백업 검증), `src/runs-prune.js` |
 | `runs/<id>/scan-draft.json`(끊긴 수집이 남기는 범위·카탈로그·받을 목록) | `src/scan.js` | `src/scan.js`(`finishPartialScan`, 받아 둔 본문만으로 인벤토리를 만든다), `src/web-views.js`(끊긴 수집 알림) |
 | `runs/<id>/proposal.json` | AI 에이전트(`src/overhaul.js assemble` 포함) 또는 화면 붙여넣기 | `src/web-views.js`, `src/web-workflows.js` |
+| `runs/<id>/proposal-options.json` | `src/web-workflows.js`(새 수집 기본값), `src/web-decisions.js`(제안 화면에서 변경) | `src/brief.js`, `src/web-views.js`, `src/classification-review.js`, `src/proposal-validation.js` |
 | `runs/<id>/reviewed-decisions.json` | `src/web-decisions.js` | `src/decision-compile.js`, `src/finalize.js`, `src/web-views.js`, `src/web-workflows.js` |
 | `runs/<id>/plans/`·`routing.json`·`receipts/` | `src/decision-compile.js`, 적용 엔진 | `src/plan-set.js`, `src/project-routing.js`, `src/web-workflows.js` |
 | `runs/<id>/after-catalog.json` | `src/finalize.js` | `src/web-workflows.js`(결과 보고서) |
