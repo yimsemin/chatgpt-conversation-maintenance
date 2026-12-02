@@ -13,10 +13,25 @@ import { loadReview } from "/assets/panel-review.js";
 import { loadResult } from "/assets/panel-result.js";
 import { loadTrash } from "/assets/panel-trash.js";
 import { initChangelog } from "/assets/changelog.js";
+import { renderCodexPanel, resetCodexPanel } from "/assets/panel-codex.js";
 
 const BOOTED_AT = Date.now();
 
 function render() {
+  $("main-title").textContent = t(S.codexMode ? "codex.name" : "app.name");
+  for (const id of ["chatgpt-aside", "codex-entry", "relay-pill"]) $(id).hidden = S.codexMode;
+  $("codex-back").hidden = !S.codexMode;
+  if (S.codexMode) {
+    for (const id of ["failure", "relay-hint", "relay-note"]) $(id).hidden = true;
+    $("language").disabled = Boolean(S.codexSession?.job);
+    $("language").title = $("language").disabled ? t("app.languageDuringJob") : "";
+    document.title = t("codex.name");
+    renderAppInfo(S.codexSession?.app);
+    renderSteps(S.codexSession?.step || "scan");
+    renderCodexPanel();
+    for (const update of S.live) update();
+    return;
+  }
   const s = S.session;
   const language = $("language");
   language.disabled = Boolean((s?.job && !s.job.done) || (s?.lock && !s.lock.stale));
@@ -62,8 +77,8 @@ function render() {
 }
 
 // 지금 돌고 있는 앱 프로세스를 항상 보여 준다: 무엇이 돌고 있는지, 어떻게 끄는지, 시작한 뒤 코드가 바뀌었는지.
-function renderAppInfo() {
-  const box = $("app-info"); const app = S.session?.app;
+function renderAppInfo(app = S.session?.app) {
+  const box = $("app-info");
   if (!app) { box.hidden = true; return; }
   box.hidden = false;
   const since = duration(app.uptimeSeconds);
@@ -143,11 +158,12 @@ function renderNow() {
   fill($("now"), h("div", {}, h("p", { class: "headline" }, ...dotted(headline)), h("p", { class: "sub" }, ...dotted(sub))), action);
 }
 
-function renderSteps() {
-  $("steps").hidden = currentStep() === "trash";
-  const order = STEPS.map(([id]) => id); const at = order.indexOf(currentStep());
+function renderSteps(step = currentStep()) {
+  $("steps").hidden = step === "trash";
+  const order = STEPS.map(([id]) => id); const at = order.indexOf(step);
   fill($("steps"), ...STEPS.map(([id, label], i) =>
-    h("li", { class: i < at ? "done" : i === at ? "current" : "", title: stepHint(id) }, h("b", { text: i < at ? "✓" : `${i + 1}` }), h("span", { class: "lbl", text: label }))));
+    h("li", { class: i < at ? "done" : i === at ? "current" : "", "aria-current": i === at ? "step" : null,
+      title: S.codexMode ? null : stepHint(id) }, h("b", { text: i < at ? "✓" : `${i + 1}` }), h("span", { class: "lbl", text: label }))));
 
 }
 
@@ -187,6 +203,19 @@ function renderRecent() {
 // ---------- boot ----------
 async function boot() {
   hooks.render = render;
+  window.addEventListener("hashchange", async () => {
+    const codexMode = window.location.hash === "#codex";
+    if (S.codexMode === codexMode) return;
+    S.codexMode = codexMode;
+    S.panelKey = "";
+    S.codexSession = null;
+    resetCodexPanel();
+    render();
+    window.scrollTo(0, 0);
+    $("main-title").focus({ preventScroll: true });
+    await refreshSession();
+    schedulePoll();
+  });
   $("theme").addEventListener("click", () => {
     const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
     document.documentElement.dataset.theme = next; try { localStorage.setItem("maintenance_theme", next); } catch {}

@@ -345,7 +345,7 @@ function destinationItem(e) {
     if (e.off) rename = h("div", { class: "row small muted", text: t("review.deselectedKeepTitle") });
     else if (e.titleOff && canKeepTitle) rename = h("div", { class: "row small muted" }, t("review.titleStays"), keepTitle);
     else if (editingTitle.has(id) || !isNormalizedTitle(e.effTitle)) {
-      rename = h("div", { class: "row small" }, h("input", { class: `title-input${isNormalizedTitle(e.effTitle) ? "" : " invalid"}`, type: "text", value: e.effTitle, "data-fk": `t:${id}`,
+      rename = h("div", { class: "row small" }, reviewTitleInput(e.effTitle, { class: `title-input${isNormalizedTitle(e.effTitle) ? "" : " invalid"}`, "data-fk": `t:${id}`,
         placeholder: t("review.newTitleLabel"), onchange: (ev) => {
           const v = ev.target.value.trim(); ev.target.classList.toggle("invalid", !isNormalizedTitle(v));
           if (isNormalizedTitle(v)) editingTitle.delete(id);
@@ -359,8 +359,12 @@ function destinationItem(e) {
   return h("div", { class: `item dest${e.off ? " off" : ""}` }, h("div", { class: "t", text: e.title }), h("div", { class: "ctl" }, toggle), route, rename);
 }
 
+export function reviewTitleInput(value, attributes = {}) {
+  return h("input", { class: "title-input", type: "text", value, "aria-label": t("review.newTitleLabel"), ...attributes });
+}
+
 export function item(title, meta, controls) {
-  return h("div", { class: "item" }, h("div", { class: "t", text: title }), h("div", { class: "ctl" }, controls), h("div", { class: "m", text: meta }));
+  return h("div", { class: "item" }, h("div", { class: "t", text: title }), h("div", { class: "ctl" }, controls), h("div", { class: "m" }, meta));
 }
 
 function projectTable(summary) {

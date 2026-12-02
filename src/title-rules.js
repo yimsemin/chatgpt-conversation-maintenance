@@ -5,3 +5,7 @@ export function isNormalizedTitle(title) {
   return parts.length === 2
     && parts.every((part) => part.length > 0 && part === part.trim() && !part.includes("—"));
 }
+
+export function isCodexTitle(title) {
+  return isNormalizedTitle(title) && !/[\u0000-\u001f\u007f]/.test(title) && [...title].length <= 35;
+}

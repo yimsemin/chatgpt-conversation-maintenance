@@ -34,7 +34,7 @@ function trashSummary(dataDir, nowMs = Date.now()) {
 export function sessionData(workspace, dataDir, locale) {
   const pointer = readPointer(workspace, dataDir);
   const relay = relayBroker.status();
-  const active = [...jobs.values()].filter((job) => job.workspace === workspace && !job.done);
+  const active = [...jobs.values()].filter((job) => job.workspace === workspace && !job.done && !job.kind.startsWith("codex-"));
   const activeJob = active[0] ? publicJob(active[0]) : null;
   let run = null;
   if (pointer) {
@@ -56,7 +56,7 @@ export function sessionData(workspace, dataDir, locale) {
     try { const data = readJson(runFiles(pointer.runDir).report, message("file.report")); report = { headline: data.totals && data.changes ? summaryHeadline(data, locale) : data.headline, finishedAt: data.finishedAt }; } catch {}
   }
   // 결과 보고서 뒤에 끝난 읽기 전용 작업(scan 종류: 확인·삭제후보 다시 확인)이 있으면 결과 화면으로 되돌리지 않는다.
-  const recent = jobLogFor(dataDir).recent(run?.hasReport ? 10 : 3);
+  const recent = jobLogFor(dataDir).recent(run?.hasReport ? 10 : 3, 12, "chatgpt");
   const reportAt = Date.parse(report?.finishedAt || "") || 0;
   const resultSuperseded = run?.hasReport && recent.some((job) => job.kind === "scan" && job.ok && Date.parse(job.finishedAt || "") > reportAt);
   const lock = lockStatus({ dataDir });
