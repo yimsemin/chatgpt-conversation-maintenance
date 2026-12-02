@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import { setTimeout } from "node:timers/promises";
 
 import { readJson, writeJsonAtomic } from "../src/fs-json.js";
 import { acquireLock, lockStatus, releaseLock } from "../src/maintenance-lock.js";
@@ -37,7 +37,9 @@ test("Codex applies only the current approved titles and reconciles an interrupt
     const session = () => codexTitleSession(ctx);
     async function finished(response) {
       const job = jobs.get(response.value.jobId);
-      while (!job.done) await new Promise((resolve) => setImmediate(resolve));
+      const deadline = Date.now() + 5000;
+      while (!job.done && Date.now() < deadline) await setTimeout(10);
+      assert.ok(job.done, `Codex job ${job.kind} did not finish within 5 seconds`);
       assert.equal(lockStatus(ctx).locked, false);
       return job;
     }
@@ -46,7 +48,7 @@ test("Codex applies only the current approved titles and reconciles an interrupt
     assert.throws(() => collectCodexTitles(ctx, connect));
     releaseLock(ctx);
     assert.equal((await finished(collectCodexTitles(ctx, connect))).ok, true);
-    const files = runFiles(join(workspace, "runs", readdirSync(join(workspace, "runs"))[0]));
+    const files = runFiles(join(workspace, "runs", session().id));
     const { inventoryHash } = readJson(files.review);
     const suggestions = threads.map(({ id }, index) => ({ id, newTitle: index === 3 ? null : "Subject — Suggested rename" }));
     writeJsonAtomic(files.proposal, { inventoryHash: "older", items: suggestions });
