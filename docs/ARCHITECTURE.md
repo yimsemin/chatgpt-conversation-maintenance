@@ -38,6 +38,12 @@ ChatGPT가 기본 화면이다. 도움말 영역 아래의 **Codex 채팅 제목
 
 계획·검증·영수증·잠금, 그리고 pacing(429 이력에 맞춰 조절되는 읽기 간격)·재시도·429 쿨다운·자동 재개가 모두 여기 있다. 작업 상태는 파일이 정본이다(`runs/<id>/`, `data/jobs/*.jsonl`, `data/trash.json`).
 
+#### Codex 채팅 제목
+
+`src/codex-titles-api.js`는 로컬 Codex CLI의 [App Server](https://learn.chatgpt.com/docs/app-server)에 표준 입출력으로 연결해 `thread/list`, `thread/read`, `thread/name/set`을 호출한다. 이 컴퓨터의 대화 저장소가 대상이다. `src/web-codex-titles.js`는 최근 채팅부터 후보를 최대 30개 골라 제목과 짧은 발췌를 저장하고, 수집본에 맞는 제안과 화면 결정을 검증한다. 사용자가 확정한 뒤 잠금 아래에서 각 제목을 변경 직전에 읽고, 변경 뒤 다시 읽어 확인한다. 변경 결과가 불분명하면 이어서 적용할 때 현재 제목을 확인한다.
+
+Codex는 별도 실행 기록을 쓴다. 데이터 폴더의 `codex-titles.json`에는 현재 Codex 작업과 이미 검토한 채팅의 상태 해시를 기록한다. `runs/codex-*/`에는 발췌본, 제안, 검토 결정, 결과를 저장한다. 작업 로그는 `jobs/`에 기록한다. ChatGPT 화면의 최근 작업에는 ChatGPT 작업만 표시한다.
+
 ### B. 원격 호출 (수행)
 
 비공개 웹 API(`https://chatgpt.com/backend-api`)를 만지는 유일한 경로이며 두 조각이다.
@@ -50,12 +56,6 @@ ChatGPT가 기본 화면이다. 도움말 영역 아래의 **Codex 채팅 제목
 노출하는 기능은 좁게 고정한다: 대화 목록(활성·보관), 대화 1건 읽기, 소유 프로젝트 목록, 프로젝트별 대화 목록, 대화 변경(제목·보관·표시), 프로젝트 생성, 프로젝트 배치.
 
 Node에서 직접 호출하면 차단되므로 브라우저에서 원격 요청을 수행한다. 차단 실측과 요청 계약은 [API 호환성 기록](API_COMPATIBILITY.md)에 있다.
-
-#### Codex 채팅 제목
-
-`src/codex-titles-api.js`는 로컬 Codex CLI의 [App Server](https://learn.chatgpt.com/docs/app-server)에 표준 입출력으로 연결해 `thread/list`, `thread/read`, `thread/name/set`을 호출한다. 이 컴퓨터의 대화 저장소가 대상이다. `src/web-codex-titles.js`는 최근 채팅부터 후보를 최대 30개 골라 제목과 짧은 발췌를 저장하고, 수집본에 맞는 제안과 화면 결정을 검증한다. 사용자가 확정한 뒤 잠금 아래에서 각 제목을 변경 직전에 읽고, 변경 뒤 다시 읽어 확인한다. 변경 결과가 불분명하면 이어서 적용할 때 현재 제목을 확인한다.
-
-Codex는 별도 실행 기록을 쓴다. `data/codex-titles.json`에는 현재 Codex 작업과 이미 검토한 채팅의 상태 해시를 기록한다. `data/runs/codex-*/`에는 발췌본, 제안, 검토 결정, 결과를 저장한다. 작업 로그는 기존 위치에 남으며 ChatGPT 화면의 최근 작업에는 ChatGPT 작업만 표시한다.
 
 ### C. 분류 핸드오프 (외부)
 
@@ -137,7 +137,6 @@ Codex는 별도 실행 기록을 쓴다. `data/codex-titles.json`에는 현재 C
 
 ## 알려진 부채
 
-- 서버 모듈은 `src/` 아래에 평평하게 둔다(약 50개). 루트에는 문서·설정·실행 스크립트만 남긴다. 더 나누는 것은 필요해질 때 별도 변경으로 한다.
 - 긴 함수 세 개가 남아 있다: `src/management.js`의 `runManagementWorkflow`(쓰기 엔진, 순차 적용 한 경로만 있고 검증이 촘촘해 더 쪼개지 않았다), `src/proposal-validation.js`의 `validateClassificationProposals`, `src/relay-api.js`의 `createRelayBroker`.
 - 화면 스크립트에는 동작 시험이 없다. 다른 화면 모듈의 함수를 import 없이 부르는 실수만 `test/architecture.test.js`가 잡고, 종단 간 시험은 API까지다. 화면 논리를 바꿀 때는 `node dev/fake-server.js`(포트는 `MAINTENANCE_PORT`)로 띄워 직접 확인한다.
 
@@ -222,4 +221,4 @@ Codex는 별도 실행 기록을 쓴다. `data/codex-titles.json`에는 현재 C
 
 ## 개발·시험
 
-`node dev/fake-server.js`는 모의 ChatGPT 계정(`test/support/fake-chatgpt.js`, 429·무응답·지연 주입 가능)을 릴레이 브로커에 붙이고 임시 작업 폴더에서 서버를 띄운다. `test/e2e-flow.test.js`가 같은 서버를 자식 프로세스로 띄워 범위 스캔→검토→적용→결과, 429 자동 재개, 삭제후보 이동·확정·표시만 하기를 끝까지 시험한다.
+`node dev/fake-server.js`는 모의 ChatGPT 계정(`test/support/fake-chatgpt.js`, 429·무응답·지연 주입 가능)을 릴레이 브로커에 붙이고 임시 작업 폴더에서 서버를 띄운다. `test/e2e-flow.test.js`는 같은 서버를 자식 프로세스로 띄워 수집부터 결과까지의 API 흐름, 429 자동 재개, 삭제후보 이동·삭제 확정·복원을 시험한다. 이동 없이 표시한 삭제후보의 집계는 `test/summary.test.js`에서 확인한다.

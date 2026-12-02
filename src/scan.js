@@ -54,14 +54,6 @@ export function validateScope(scope) {
   return { kind: scope.kind };
 }
 
-export function describeScope(scope) {
-  if (scope.kind === "project") return `프로젝트 ${scope.projectNames.map((name) => `「${name}」`).join(", ")}`;
-  if (scope.kind === "recent") return `최근 ${scope.days}일 안에 수정된 대화`;
-  if (scope.kind === "untidy") return "아직 정돈되지 않은 대화(표준 제목 3건 연속 전까지)";
-  if (scope.kind === "all") return "모든 대화";
-  return scope.days ? `프로젝트에 넣지 않은 대화(최근 ${scope.days}일)` : "프로젝트에 넣지 않은 대화(전체 기간)";
-}
-
 // adoptTitle: 방금 받은 본문의 제목이 목록의 제목과 다르면(수집하는 사이 ChatGPT가 제목을 붙이거나 바꿈) 본문의 제목이 더 새것이므로 그것을 쓴다.
 // 저장해 둔 본문을 재사용할 때는 제목이 같아야 한다.
 function conversationRecord(catalogItem, data, raw, backupFile, { adoptTitle = false } = {}) {

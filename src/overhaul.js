@@ -55,12 +55,14 @@ export function sliceInventory(inventoryPath, outputDir, { parts, seed = 1 }) {
   assert(readdirSync(out).length === 0, `Output directory is not empty: ${out}`);
   const summary = [];
   for (let part = 0; part < parts; part++) {
-    const ids = items.filter((_, index) => index % parts === part);
-    const conversations = ids.map((id) => classificationReviewConversation(byId.get(id)));
+    const conversations = [];
+    for (let index = part; index < items.length; index += parts) {
+      conversations.push(classificationReviewConversation(byId.get(items[index])));
+    }
     const file = join(out, `slice-${String(part + 1).padStart(2, "0")}.json`);
     writeFileSync(file, JSON.stringify({ version: 1, kind: "overhaul-slice", inventoryDigest: digest,
       conversations }, null, 2), { mode: 0o600 });
-    summary.push({ file, conversations: ids.length,
+    summary.push({ file, conversations: conversations.length,
       reviewChars: conversations.reduce((sum, item) => sum + item.reviewChars, 0) });
   }
   return { inventoryDigest: digest, seed, slices: summary };
