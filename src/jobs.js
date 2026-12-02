@@ -48,7 +48,8 @@ export function createJobLog(dir) {
   return {
     dir,
     open(job) {
-      job.logFile = join(dir, `${new Date(job.createdAt).toISOString().replace(/[:.]/g, "-")}_${job.id.slice(0, 8)}.jsonl`);
+      const source = job.kind.startsWith("codex-") ? "_codex" : "";
+      job.logFile = join(dir, `${new Date(job.createdAt).toISOString().replace(/[:.]/g, "-")}${source}_${job.id.slice(0, 8)}.jsonl`);
       write(job.logFile, { type: "start", id: job.id, kind: job.kind, workspace: job.workspace, pid: process.pid, at: new Date(job.createdAt).toISOString() });
     },
     event(job, entry) {
@@ -103,9 +104,10 @@ export function createJobLog(dir) {
       }).filter((line) => line?.type === "event").map(publicEvent);
     },
     // 최근 작업 요약(최신순). 이벤트 전문 대신 마지막 몇 줄만 돌려준다.
-    recent(limit = 10, tail = 12) {
+    recent(limit = 10, tail = 12, source = null) {
       if (!existsSync(dir)) return [];
-      return readdirSync(dir).filter((name) => name.endsWith(".jsonl")).sort().reverse().slice(0, limit).map((name) => {
+      return readdirSync(dir).filter((name) => name.endsWith(".jsonl")
+        && (!source || name.includes("_codex_") === (source === "codex"))).sort().reverse().slice(0, limit).map((name) => {
         const lines = readFileSync(join(dir, name), "utf8").trim().split("\n").filter(Boolean).map((line) => {
           try { return JSON.parse(line); } catch { return null; }
         }).filter(Boolean);

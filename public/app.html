@@ -12,8 +12,9 @@
 </head>
 <body>
 <header class="top">
-  <h1>__MSG_app.name__</h1>
+  <h1 id="main-title" tabindex="-1">__MSG_app.name__</h1>
   <div class="top-right">
+    <a class="btn ghost" id="codex-back" href="#" hidden>__MSG_codex.back__</a>
     <select id="language" aria-label="__MSG_common.language__">__LANGUAGE_OPTIONS__</select>
     <button class="pill" id="version" type="button" title="__MSG_app.releaseNotesButton__">v__APP_VERSION__</button>
     <a class="pill" href="__REPO_URL__" target="_blank" rel="noopener noreferrer" title="__MSG_app.repository__">GitHub</a>
@@ -32,7 +33,7 @@
   <section class="panel" id="panel"></section>
 </main>
 
-<div class="aside">
+<div class="aside" id="chatgpt-aside">
   <div class="tabs" role="tablist">
     <button class="tab" type="button" data-tab="guide" role="tab">__MSG_app.guideTab__</button>
     <button class="tab" type="button" data-tab="recent" role="tab">__MSG_app.recentTab__</button>
@@ -62,6 +63,10 @@
     </div>
   </section>
 </div>
+
+<footer class="secondary-workflow" id="codex-entry">
+  <a class="btn ghost" href="#codex">__MSG_codex.name__</a>
+</footer>
 
 <dialog id="changelog">
   <form method="dialog">

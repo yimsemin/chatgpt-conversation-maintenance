@@ -12,6 +12,7 @@ import { catalogData, proposalData, reportData, sessionData } from "./web-views.
 import { prepareTrashFollowUp, savePastedProposal, saveProposalOptions, writeReviewedDecisions } from "./web-decisions.js";
 import { applyWorkflow, partialScanWorkflow, trashSyncWorkflow, projectListWorkflow, scanWorkflow } from "./web-workflows.js";
 import { validateScope } from "./scan.js";
+import { applyCodexTitles, codexTitleSession, collectCodexTitles, saveCodexTitleDraft } from "./web-codex-titles.js";
 
 // ---- 라우트 정의 ----
 // 각 라우트는 (ctx) => 값 을 돌려준다. ctx 에는 앱 폴더(workspace, dataDir)와 요청 본문·쿼리가 있다.
@@ -35,6 +36,10 @@ get("/maintenance/session", (ctx) => sessionData(ctx.workspace, ctx.dataDir, ctx
 get("/maintenance/proposal", (ctx) => proposalData(ctx.workspace, ctx.dataDir, ctx.locale));
 get("/maintenance/report", (ctx) => reportData(ctx.workspace, ctx.dataDir, ctx.locale));
 get("/maintenance/catalog", (ctx) => catalogData(ctx.workspace, ctx.dataDir));
+get("/maintenance/codex/session", codexTitleSession);
+post("/maintenance/codex/collect", collectCodexTitles);
+post("/maintenance/codex/draft", saveCodexTitleDraft);
+post("/maintenance/codex/apply", applyCodexTitles);
 
 get("/maintenance/trash", (ctx) => {
   const trash = readTrash(ctx.dataDir);

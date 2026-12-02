@@ -26,24 +26,24 @@ function statusLines(job) {
     [job.currentItem ? t("progress.current", { item: displayMessage(job.currentItem) }) : "", t("progress.elapsed", { elapsed: duration(job.elapsedSeconds) })].filter(Boolean).join(" · ")];
 }
 
-export function progressBlock(kind) {
+export function progressBlock(kind, getJob = () => S.session?.job) {
   const bar = h("i"); const barWrap = h("div", { class: "bar" }, bar);
   const label = h("p", { class: "small" }); const sub = h("p", { class: "muted small" }); const counts = h("p", { class: "small" });
   const log = h("pre", { class: "log" });
   const cancel = h("button", { class: "btn ghost", type: "button", onclick: async () => {
     if (!await ask({ title: t("progress.stopConfirm"), lines: [t("progress.resumeHint")], ok: t("progress.stop") })) return;
-    try { await post("/maintenance/cancel", { jobId: S.session.job.id }); } catch (e) { fail(e); }
+    try { await post("/maintenance/cancel", { jobId: getJob().id }); } catch (e) { fail(e); }
   } }, t("progress.stop"));
   let full = false;
   const hint = h("span", { class: "muted small", text: t("progress.summaryLogNote") });
   const fullBtn = h("button", { class: "btn link", type: "button", onclick: async () => {
     full = !full; fullBtn.textContent = full ? t("progress.show.summary") : t("progress.viewDetailedLog"); hint.textContent = full ? t("progress.fullLogNote") : t("progress.summaryLogNote");
     if (!full) return;
-    try { const r = await api(`/maintenance/job-log?id=${encodeURIComponent(S.session.job.id)}`); fill(log, ...logLines(r.events, true)); log.scrollTop = log.scrollHeight; } catch (e) { fail(e); full = false; fullBtn.textContent = t("progress.viewDetailedLog"); hint.textContent = t("progress.summaryLogNote"); }
+    try { const r = await api(`/maintenance/job-log?id=${encodeURIComponent(getJob().id)}`); fill(log, ...logLines(r.events, true)); log.scrollTop = log.scrollHeight; } catch (e) { fail(e); full = false; fullBtn.textContent = t("progress.viewDetailedLog"); hint.textContent = t("progress.summaryLogNote"); }
   } }, t("progress.viewDetailedLog"));
   const box = h("div", {}, barWrap, label, sub, counts, h("div", { class: "row" }, cancel), log, h("div", { class: "row" }, hint, fullBtn));
   S.live.push(() => {
-    const job = S.session?.job;
+    const job = getJob();
     if (!job) { label.textContent = ""; return; }
     const p = job.progress;
     const [pct, whole] = p?.overallTotal > 0 ? [p.overallIndex / p.overallTotal, true] : p?.total > 0 ? [p.index / p.total, false] : [null, false];
