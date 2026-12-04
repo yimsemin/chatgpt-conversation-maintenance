@@ -2,7 +2,7 @@ import { summaryHeadline } from "./summary.js";
 // 화면이 읽는 데이터(세션·요약·보고서·분류안·카탈로그). 읽기 전용이다.
 import { existsSync } from "node:fs";
 import { proposalOptionInstructions, readProposalOptions } from "./proposal-options.js";
-import { runFiles } from "./run-files.js";
+import { hasRunReceipts, runFiles } from "./run-files.js";
 import { basename, join } from "node:path";
 import { lockStatus } from "./maintenance-lock.js";
 import { relayBroker } from "./remote-relay.js";
@@ -37,8 +37,11 @@ export function sessionData(workspace, dataDir, locale) {
   const active = [...jobs.values()].filter((job) => job.workspace === workspace && !job.done && !job.kind.startsWith("codex-"));
   const activeJob = active[0] ? publicJob(active[0]) : null;
   let run = null;
+  let hasReceipts = false;
   if (pointer) {
-    const proposalPath = pointer.proposalPath || runFiles(pointer.runDir).proposal;
+    const files = runFiles(pointer.runDir);
+    const proposalPath = pointer.proposalPath || files.proposal;
+    hasReceipts = pointer.phase === PHASE.AWAITING_PROPOSAL && hasRunReceipts(files);
     run = {
       id: basename(pointer.runDir), phase: pointer.phase || "unknown", updatedAt: pointer.updatedAt || null,
       candidates: pointer.result?.counts?.candidates ?? null,
@@ -47,8 +50,9 @@ export function sessionData(workspace, dataDir, locale) {
       standardTitlesExcluded: pointer.result?.standardTitlesExcluded || 0,
       hasProposal: existsSync(proposalPath),
       proposalOptions: pointer.phase === PHASE.AWAITING_PROPOSAL ? readProposalOptions(pointer.runDir) : null,
-      hasDecisions: existsSync(runFiles(pointer.runDir).decisions),
-      hasReport: existsSync(runFiles(pointer.runDir).report),
+      hasDecisions: existsSync(files.decisions),
+      hasReport: existsSync(files.report),
+      applyStarted: hasReceipts || (pointer.phase === PHASE.READY_TO_APPLY && existsSync(files.planSource)),
     };
   }
   let report = null;
@@ -73,7 +77,7 @@ export function sessionData(workspace, dataDir, locale) {
     })(),
     report,
     step: deriveStep({ activeJobKind: activeJob?.kind || null, phase: run?.phase, hasProposal: run?.hasProposal,
-      hasReport: run?.hasReport, hasRun: Boolean(run), resultSuperseded }),
+      hasReport: run?.hasReport, hasRun: Boolean(run), hasReceipts, resultSuperseded }),
     job: activeJob,
     recentJobs: recent.slice(0, 3),
     lock: lock.locked ? { device: lock.holder?.device || null, stale: lock.stale } : null,

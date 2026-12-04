@@ -5,12 +5,15 @@ import { PHASE } from "./phases.js";
 // 진행 중인 작업이 있으면 그 단계, 없으면 실행 파일 상태로 단계를 정한다.
 // resultSuperseded: 결과 보고서보다 나중에 읽기 전용 작업(확인·삭제후보 확인)이 끝났다면 그 결과는 지난 일이다.
 export function deriveStep({ activeJobKind = null, phase = "", hasProposal = false, hasReport = false, hasRun = false,
-  resultSuperseded = false }) {
+  hasReceipts = false, resultSuperseded = false }) {
   if (activeJobKind === "apply") return "apply";
   if (activeJobKind === "scan") return "scan";
   if (!hasRun) return "scan";
   if (phase === PHASE.READY_TO_APPLY) return "apply";
-  if (phase === PHASE.AWAITING_PROPOSAL) return hasProposal ? "review" : "proposal";
+  if (phase === PHASE.AWAITING_PROPOSAL) {
+    if (hasReceipts) return "apply"; // 기존 실행은 중단되어도 검토 단계로 기록되어 있다.
+    return hasProposal ? "review" : "proposal";
+  }
   if (phase === PHASE.COMPLETE) return hasReport && !resultSuperseded ? "result" : "scan";
   return "scan";
 }

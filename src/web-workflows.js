@@ -5,7 +5,7 @@ import { message } from "./i18n.js";
 import { PHASE } from "./phases.js";
 import { join } from "node:path";
 import { assert } from "./assert.js";
-import { runFiles } from "./run-files.js";
+import { hasRunReceipts, runFiles } from "./run-files.js";
 import { sha256 } from "./content-hash.js";
 import { runsDir } from "./data-dir.js";
 import { acquireLock, releaseLock } from "./maintenance-lock.js";
@@ -176,17 +176,11 @@ export function planReuseDecision({ hasCompiledArtifacts, stampDigest, decisions
   return { action: "recompile", reason };
 }
 
-// 이미 적용을 마친 실행은 다시 적용하지 않는다. 적용에 실패하면 phase 는 awaiting-proposal
-// 로 남으므로 정상적인 재시도는 그대로 통과한다.
+// 이미 적용을 마친 실행은 다시 적용하지 않는다. 중단된 적용은 저장한 결정으로 재개한다.
 export function assertApplyablePhase(phase) {
   assert(phase !== PHASE.COMPLETE,
     message("error.alreadyApplied"));
   return true;
-}
-
-function receiptFileCount(receiptDir) {
-  if (!existsSync(receiptDir)) return 0;
-  return readdirSync(receiptDir).filter((name) => name.toLowerCase().endsWith(".json")).length;
 }
 
 // ---- 적용 ----
@@ -233,7 +227,7 @@ function compilePlans({ pointer, files, job }) {
     hasCompiledArtifacts: existsSync(files.plans) || existsSync(files.routing),
     stampDigest: planSource?.decisionsDigest || null,
     decisionsDigest,
-    hasReceipts: receiptFileCount(files.receipts) > 0,
+    hasReceipts: hasRunReceipts(files),
   });
   assert(reuse.action !== "halt", PLAN_HALT_MESSAGES[reuse.reason]);
   if (reuse.action === "recompile") {
@@ -377,6 +371,9 @@ export async function applyWorkflow(workspace, dataDir, api, accountId, confirmD
       if (meta.items.length) assertTrashProject(readTrash(dataDir), meta.project);
     }
     const { routingRequired, hasManagementPlans } = compilePlans({ pointer, files, job });
+    if (pointer.phase === PHASE.AWAITING_PROPOSAL) {
+      writePointer(workspace, { ...pointer, phase: PHASE.READY_TO_APPLY });
+    }
     job.overall = {
       planTotal: hasManagementPlans ? preparePlanSet(files.plans).summary?.remainingActions || 0 : 0,
       total: 0,

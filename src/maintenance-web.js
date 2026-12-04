@@ -54,8 +54,11 @@ get("/maintenance/trash", (ctx) => {
 post("/maintenance/trash/prepare", (ctx) => prepareTrashFollowUp(ctx.workspace, ctx.dataDir, ctx.body.decisions));
 post("/maintenance/proposal", (ctx) => savePastedProposal(ctx.workspace, ctx.dataDir, ctx.body.proposalJson));
 post("/maintenance/proposal/options", (ctx) => saveProposalOptions(ctx.workspace, ctx.dataDir, ctx.body));
-post("/maintenance/decisions", (ctx) =>
-  writeReviewedDecisions(ctx.workspace, ctx.dataDir, ctx.body.decisions, ctx.body.trash || null));
+post("/maintenance/decisions", (ctx) => {
+  assert(![...jobs.values()].some((job) => job.workspace === ctx.workspace && job.kind === "apply" && !job.done),
+    message("error.anotherJobRunning"));
+  return writeReviewedDecisions(ctx.workspace, ctx.dataDir, ctx.body.decisions, ctx.body.trash || null);
+});
 
 get("/maintenance/jobs", (ctx) => {
   const active = [...jobs.values()].filter((job) => job.workspace === ctx.workspace && !job.done).map(publicJob);

@@ -165,11 +165,12 @@ export function scanPanel() {
 
 // 이미 검토가 끝난 결정(후속 실행 등)을 적용한다. 서버가 도중에 멈춰도 같은 버튼으로 이어진다.
 export function applyReadyPanel() {
-  return h("div", {}, h("h2", { text: t("scan.readyToApply") }),
-    h("p", { class: "muted", text: t("scan.decisionsReady") }),
+  const started = S.session?.run?.applyStarted;
+  return h("div", {},
+    h("p", { class: "muted", text: t(started ? "scan.resumeDecisions" : "scan.decisionsReady") }),
     h("div", { class: "row" }, h("button", { class: "btn", type: "button", disabled: !S.session?.relay?.connected, onclick: async () => {
       try { await post("/maintenance/apply", { confirmDeletes: true }); await refreshSession(); } catch (e) { fail(e); }
-    } }, t("review.applyStart"))));
+    } }, t(started ? "review.applyResume" : "review.applyStart"))));
 }
 
 export async function startScan() {
