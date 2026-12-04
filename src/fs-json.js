@@ -18,14 +18,14 @@ export function readJson(path, label = "JSON") {
   }
 }
 
-// 텍스트 파일을 임시 파일에 쓴 뒤 이름을 바꿔 원자적으로 반영한다(도중에 죽어도 반쯤 쓴 파일이 남지 않는다).
+// 임시 파일에 쓴 뒤 이름을 바꿔 원자적으로 반영한다(도중에 죽어도 반쯤 쓴 파일이 남지 않는다).
 // exclusive: 이미 있는 파일을 덮어쓰지 않는다(실행 산출물처럼 한 번만 써야 하는 파일).
-export function writeTextAtomic(path, text, { exclusive = false } = {}) {
+export function writeFileAtomic(path, contents, { exclusive = false, flush = false } = {}) {
   if (exclusive) assert(!existsSync(path), `Output already exists: ${path}`);
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const partial = `${path}.partial-${randomUUID()}`;
   try {
-    writeFileSync(partial, text, { encoding: "utf8", mode: 0o600, flag: "wx" });
+    writeFileSync(partial, contents, { encoding: "utf8", mode: 0o600, flag: "wx", flush });
     for (let attempt = 0; ; attempt++) {
       if (exclusive) assert(!existsSync(path), `Output already exists: ${path}`);
       try {
@@ -44,6 +44,8 @@ export function writeTextAtomic(path, text, { exclusive = false } = {}) {
   }
 }
 
+export { writeFileAtomic as writeTextAtomic };
+
 export function writeJsonAtomic(path, value, options) {
-  writeTextAtomic(path, JSON.stringify(value, null, 2), options);
+  writeFileAtomic(path, JSON.stringify(value, null, 2), options);
 }

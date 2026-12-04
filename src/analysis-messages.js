@@ -1,0 +1,43 @@
+const ko = {
+  usage: "사용법\n  npm run analysis -- export\n  npm run analysis -- import <ZIP 경로> [--apply]\n옵션: --data-dir <데이터 폴더> · --locale ko|en",
+  preview: "가져오기 미리보기",
+  additions: "새 대화 {added}건 · 이미 있는 본문 버전 {duplicateVersions}개 · 기존 대화의 새 본문 버전 {newVersions}개 · 새 작업 기록 {newWork}건",
+  totals: "합친 대화 {conversations}건 · 본문 있음 {withBody}건 · 본문 없음 {withoutBody}건 · 여러 버전 {multipleVersions}건(선택 확인 {needsReview}건) · 작업 기록 {work}건 · 수집 누락·오류 기록 {issues}건",
+  applyHint: "반영하려면 같은 명령에 --apply를 붙이세요.",
+  exported: "내보낸 ZIP: {path}",
+  imported: "합친 ZIP: {path}",
+  unchanged: "이미 같은 자료가 있습니다: {path}",
+  arguments: "명령이나 옵션을 확인하세요.",
+  ANALYSIS_ZIP: "이 도구에서 만든 ZIP을 선택하세요. ZIP이 손상됐을 수도 있습니다.",
+  ANALYSIS_DATA: "ZIP의 데이터 형식이나 파일별 체크섬이 맞지 않습니다.",
+  ANALYSIS_SIZE: "분석 자료의 압축 전 크기가 128 MiB 제한을 넘었습니다.",
+  ANALYSIS_BUSY: "다른 가져오기가 진행 중이거나 중단된 가져오기가 남아 있습니다. 분석용 자료 합치기 문서에서 복구 방법을 확인하세요.",
+  ANALYSIS_FOLDER: "분석 폴더를 확인하세요.",
+  ENOENT: "지정한 파일 또는 폴더를 찾을 수 없습니다.",
+  EACCES: "파일이나 폴더에 접근할 수 없습니다.",
+  EPERM: "파일이나 폴더에 접근할 수 없습니다. ZIP이 다른 앱에 열려 있으면 닫고 다시 시도하세요.",
+  fallback: "분석 자료를 처리하지 못했습니다. 오류 코드: {code}",
+};
+
+const en = {
+  usage: "Usage\n  npm run analysis -- export\n  npm run analysis -- import <ZIP path> [--apply]\nOptions: --data-dir <data folder> · --locale ko|en",
+  preview: "Import preview",
+  additions: "New conversations: {added} · Existing body versions: {duplicateVersions} · New body versions of existing conversations: {newVersions} · New work records: {newWork}",
+  totals: "Combined conversations: {conversations} · With a body: {withBody} · Without a body: {withoutBody} · Multiple versions: {multipleVersions} ({needsReview} need review) · Work records: {work} · Collection gaps and errors: {issues}",
+  applyHint: "Add --apply to the same command to save the result.",
+  exported: "Exported ZIP: {path}",
+  imported: "Combined ZIP: {path}",
+  unchanged: "This dataset is already up to date: {path}",
+  arguments: "Check the command and options.",
+  ANALYSIS_ZIP: "Choose a ZIP created by this tool. The ZIP may be damaged.",
+  ANALYSIS_DATA: "The ZIP's data format or file checksums do not match.",
+  ANALYSIS_SIZE: "The analysis data exceeds the 128 MiB uncompressed limit.",
+  ANALYSIS_BUSY: "An import is in progress or was interrupted. See the analysis merge documentation for recovery.",
+  ANALYSIS_FOLDER: "Check the analysis folder.",
+  ENOENT: "The specified file or folder could not be found.",
+  EACCES: "The file or folder could not be accessed.",
+  EPERM: "The file or folder could not be accessed. Close the ZIP in other apps and try again.",
+  fallback: "The analysis data could not be processed. Error code: {code}",
+};
+
+export const analysisMessages = { ko, en };

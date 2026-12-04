@@ -44,10 +44,10 @@ export function configuredTrash(appRoot = MODULE_ROOT, defaultName = DEFAULT_TRA
   return fallback;
 }
 
-export function resolveDataDir({ dataDir = "", appRoot = MODULE_ROOT } = {}) {
+export function resolveDataDir({ dataDir = "", appRoot = MODULE_ROOT, create = true } = {}) {
   const requested = String(dataDir || "").trim() || configuredDataDir(appRoot) || join(appRoot, "data");
   const absolute = isAbsolute(requested) ? resolve(requested) : resolve(appRoot, requested);
-  mkdirSync(absolute, { recursive: true, mode: 0o700 });
+  if (create) mkdirSync(absolute, { recursive: true, mode: 0o700 });
   return absolute;
 }
 
