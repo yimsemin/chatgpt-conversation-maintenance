@@ -151,6 +151,9 @@ function renderNow() {
   } else if (step === "review") {
     headline = t("app.reviewProposal"); sub = t("app.candidates.collected", { scope: scopeLabel(s.run?.scope), count: s.run?.candidates ?? "?", when: when(s.run?.updatedAt) });
     action = restartButton();
+  } else if (step === "apply") {
+    headline = t("scan.readyToApply");
+    action = restartButton();
   } else if (step === "result") {
     headline = s.report?.headline || t("app.cleanupComplete"); sub = t("app.finished", { when: when(s.report?.finishedAt) });
     action = h("button", { class: "btn ghost", type: "button", onclick: () => { S.forceStep = "scan"; S.panelKey = ""; render(); } }, t("app.startNewCleanup"));

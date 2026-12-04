@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { PHASE } from "./phases.js";
 import { basename, join } from "node:path";
 import { assert } from "./assert.js";
-import { runFiles } from "./run-files.js";
+import { hasRunReceipts, runFiles } from "./run-files.js";
 import { sha256 } from "./content-hash.js";
 import { runsDir } from "./data-dir.js";
 import { compileReviewedDecisions } from "./decision-compile.js";
@@ -71,11 +71,14 @@ export function buildReviewedDecisionsFromInputs(pointer, inventory, inputs) {
 export function writeReviewedDecisions(workspace, dataDir, inputs, trash = null) {
   const pointer = readPointer(workspace, dataDir);
   assert(pointer, message("error.collectFirst"));
-  assert(pointer.phase === PHASE.AWAITING_PROPOSAL, message("error.cannotSaveDecisions"));
+  const files = runFiles(pointer.runDir);
+  const reviewPending = pointer.phase === PHASE.AWAITING_PROPOSAL;
+  assert(pointer.phase !== PHASE.READY_TO_APPLY && !(reviewPending && hasRunReceipts(files)), message("error.applyDecisionsLocked"));
+  assert(reviewPending, message("error.cannotSaveDecisions"));
   const inventory = readJson(pointer.inventoryPath, message("file.inventory"));
   const decisions = buildReviewedDecisionsFromInputs(pointer, inventory, inputs);
   if (trash?.entries?.length) assertTrashProject(readTrash(dataDir), trash.project);
-  writeJsonAtomic(runFiles(pointer.runDir).decisions, decisions);
+  writeJsonAtomic(files.decisions, decisions);
   writeTrashMeta(pointer, inventory, decisions, trash);
   return { saved: decisions.decisions.length };
 }

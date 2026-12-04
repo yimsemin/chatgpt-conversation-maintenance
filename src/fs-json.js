@@ -6,6 +6,9 @@ import { dirname } from "node:path";
 import { assert } from "./assert.js";
 import { localizedError } from "./i18n.js";
 
+const WINDOWS_RENAME_DELAYS = [10, 20, 40];
+const renameWait = new Int32Array(new SharedArrayBuffer(4));
+
 // label: 화면에 나올 수 있는 파일은 message("file.*") 번역 키를, 개발용 CLI는 영어 문자열을 넘긴다.
 export function readJson(path, label = "JSON") {
   try { return JSON.parse(readFileSync(path, "utf8")); }
@@ -23,8 +26,18 @@ export function writeTextAtomic(path, text, { exclusive = false } = {}) {
   const partial = `${path}.partial-${randomUUID()}`;
   try {
     writeFileSync(partial, text, { encoding: "utf8", mode: 0o600, flag: "wx" });
-    if (exclusive) assert(!existsSync(path), `Output already exists: ${path}`);
-    renameSync(partial, path);
+    for (let attempt = 0; ; attempt++) {
+      if (exclusive) assert(!existsSync(path), `Output already exists: ${path}`);
+      try {
+        renameSync(partial, path);
+        break;
+      } catch (error) {
+        const delay = WINDOWS_RENAME_DELAYS[attempt];
+        if (process.platform !== "win32" || error.code !== "EPERM" || delay === undefined) throw error;
+        // 같은 임시 파일의 이름 변경만 재시도한다. 원격 변경은 반복하지 않는다.
+        Atomics.wait(renameWait, 0, 0, delay);
+      }
+    }
   } catch (error) {
     try { unlinkSync(partial); } catch {}
     throw error;

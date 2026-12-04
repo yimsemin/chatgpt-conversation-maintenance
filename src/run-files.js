@@ -1,5 +1,10 @@
 // 한 실행 폴더(runs/<id>/) 안의 파일 이름의 단일 정의. 문자열 경로를 여기저기서 조립하지 않는다.
 import { join } from "node:path";
+import { existsSync, readdirSync } from "node:fs";
+
+export function hasRunReceipts(files) {
+  return existsSync(files.receipts) && readdirSync(files.receipts).some((name) => name.toLowerCase().endsWith(".json"));
+}
 
 export function runFiles(runDir) {
   return {

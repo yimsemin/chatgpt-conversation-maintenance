@@ -43,6 +43,7 @@ function describeRun(pointer) {
     proposalOptions: pointer.phase === PHASE.AWAITING_PROPOSAL ? readProposalOptions(runDir) : null,
     proposalPath: runFiles(runDir).proposal,
     hasDecisions: existsSync(runFiles(runDir).decisions),
+    hasPlanSource: existsSync(runFiles(runDir).planSource),
     receipts: countFiles(runFiles(runDir).receipts),
     result: pointer.result || null,
   };
@@ -57,6 +58,10 @@ export function nextAction({ lock, run }) {
   }
   if (!run || run.phase === PHASE.COMPLETE) {
     return { actor: "user", text: `화면에서 수집 범위를 고르고 ‘${t("scan.collectButton")}’을 누른다` };
+  }
+  if ((run.phase === PHASE.READY_TO_APPLY && run.hasPlanSource) ||
+      (run.phase === PHASE.AWAITING_PROPOSAL && run.receipts > 0)) {
+    return { actor: "user", text: `화면에서 ‘${t("review.applyResume")}’을 누른다` };
   }
   if (run.phase === PHASE.READY_TO_APPLY) {
     return { actor: "user", text: `화면에서 검토가 끝난 결정의 ‘${t("review.applyStart")}’을 누른다` };

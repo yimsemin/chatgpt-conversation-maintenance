@@ -1,14 +1,20 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import fs, { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { withTemp } from "./support/tmp.js";
+import { fakeProjectId } from "./support/fake-chatgpt.js";
 
-import { createSafeDiagnostic } from "../src/web-common.js";
-import { buildReviewedDecisions, buildReviewedDecisionsFromInputs } from "../src/web-decisions.js";
+import { sha256 } from "../src/content-hash.js";
+import { PHASE } from "../src/phases.js";
+import { runFiles } from "../src/run-files.js";
+import { createSafeDiagnostic, readPointer, writePointer } from "../src/web-common.js";
+import { buildReviewedDecisions, buildReviewedDecisionsFromInputs, writeReviewedDecisions } from "../src/web-decisions.js";
 import { jobEvent } from "../src/web-jobs.js";
-import { planReuseDecision, resumableRunDir } from "../src/web-workflows.js";
+import { sessionData } from "../src/web-views.js";
+import { applyWorkflow, planReuseDecision, resumableRunDir } from "../src/web-workflows.js";
 
 function inventoryFixture(root, warnings = []) {
   const inventoryPath = join(root, "inventory.json");
@@ -164,6 +170,95 @@ test("plan reuse follows the decisions digest: reuse, compile, recompile or halt
   assert.deepEqual(decide({ stampDigest: "a".repeat(64), hasReceipts: true }), { action: "halt", reason: "changed-after-apply" });
   assert.deepEqual(decide({ stampDigest: null }), { action: "recompile", reason: "unknown-source" });
   assert.deepEqual(decide({ stampDigest: null, hasReceipts: true }), { action: "halt", reason: "unknown-source-after-apply" });
+});
+
+// 2026-12-04: Windows stopped before the next rename while replacing the receipt.
+// Reopening review then replaced an approved destination with the proposal's default.
+test("applying after a receipt write failure preserves the approved destination and skips completed renames", async (t) => {
+  await withTemp("maintenance-apply-resume-", async (workspace) => {
+    const dataDir = join(workspace, "data");
+    const runDir = join(dataDir, "runs", "resume");
+    const files = runFiles(runDir);
+    mkdirSync(files.jsonDir, { recursive: true });
+    const ids = ["55555555-5555-4555-8555-555555555501", "55555555-5555-4555-8555-555555555502"];
+    const projectId = fakeProjectId(1);
+    const projectName = "Approved project";
+    const conversations = ids.map((conversationId, index) => {
+      const title = `Original ${index}`;
+      const backup = JSON.stringify({ conversation_id: conversationId, title, mapping: { root: { id: "root", message: null } } });
+      const backupFile = join(files.jsonDir, `${index}.json`);
+      writeFileSync(backupFile, backup);
+      return { conversationId, title, backupFile, backupSha256: sha256(backup), projectName: null };
+    });
+    const catalog = { conversations, projects: [{ projectName, conversationCount: 0 }] };
+    writeFileSync(files.catalog, JSON.stringify(catalog));
+    writeFileSync(files.inventory, JSON.stringify({ ...catalog, version: 1, kind: "conversation-maintenance-inventory",
+      warnings: [], runRoot: runDir, catalogFile: files.catalog }));
+    const pointer = { runDir, inventoryPath: files.inventory, phase: PHASE.AWAITING_PROPOSAL };
+    writePointer(workspace, pointer);
+    const decisions = ids.map((conversationId, index) => ({
+      conversationId, decision: "keep", newTitle: `Topic ${index} — Approved title`, projectName: index === 1 ? projectName : null,
+    }));
+    writeReviewedDecisions(workspace, dataDir, decisions);
+    const approved = readFileSync(files.decisions);
+    const remote = new Map(conversations.map(({ conversationId, title }) =>
+      [conversationId, { conversation_id: conversationId, title, gizmo_id: null }]));
+    const writes = [];
+    const api = {
+      getConversation: async (id) => ({ ok: true, data: { ...remote.get(id) } }),
+      patchConversation: async (id, change) => { writes.push(id); Object.assign(remote.get(id), change); },
+      listProjectSidebar: async () => ({ ok: true, data: { items: [{ id: projectId, display: { name: projectName } }] } }),
+      createProject: async () => assert.fail("The approved project already exists"),
+      moveConversation: async (id, destination) => {
+        remote.get(id).gizmo_id = destination;
+        return { ok: true, data: { success: true } };
+      },
+    };
+    const apply = () => applyWorkflow(workspace, dataDir, api, "11111111-2222-4333-8444-555555555555", false,
+      { kind: "apply", events: [], locale: "en" });
+    const rename = fs.renameSync;
+    const windows = process.platform === "win32";
+    let transientFailure = false;
+    let failedAttempts = 0;
+    const blocked = () => Object.assign(new Error("EPERM: cannot replace receipt"), { code: "EPERM" });
+    const mock = t.mock.method(fs, "renameSync", (from, to) => {
+      if (to.startsWith(files.receipts)) {
+        const receipt = JSON.parse(readFileSync(from, "utf8"));
+        if (windows && !transientFailure) {
+          transientFailure = true;
+          throw blocked();
+        }
+        if (receipt.currentActions?.[0]?.conversationId === ids[1]) {
+          failedAttempts++;
+          throw blocked();
+        }
+      }
+      return rename(from, to);
+    });
+    syncBuiltinESMExports();
+    try {
+      await assert.rejects(apply(), { code: "EPERM" });
+    } finally {
+      mock.mock.restore();
+      syncBuiltinESMExports();
+    }
+    assert.equal(failedAttempts, windows ? 4 : 1);
+    assert.deepEqual(writes, [ids[0]]);
+    assert.equal(readPointer(workspace, dataDir).phase, PHASE.READY_TO_APPLY);
+    const resaved = [decisions[0], { ...decisions[1], projectName: "Proposal default" }];
+    for (const phase of [PHASE.READY_TO_APPLY, PHASE.AWAITING_PROPOSAL]) {
+      writePointer(workspace, { ...pointer, phase });
+      const reopened = sessionData(workspace, dataDir, "en");
+      assert.equal(reopened.step, "apply");
+      assert.equal(reopened.run.applyStarted, true);
+      assert.throws(() => writeReviewedDecisions(workspace, dataDir, resaved));
+      assert.deepEqual(readFileSync(files.decisions), approved);
+    }
+    await apply();
+    assert.deepEqual(writes, ids);
+    assert.equal(remote.get(ids[1]).gizmo_id, projectId);
+    assert.equal(readPointer(workspace, dataDir).phase, PHASE.COMPLETE);
+  });
 });
 
 test("an interrupted collection of the same scope resumes its run folder; other scopes, finished runs and stale folders start a new one", async () => {
