@@ -32,6 +32,7 @@ ChatGPT가 기본 화면이다. 도움말 영역 아래의 **Codex 채팅 제목
 | 적용 엔진 | `src/management.js`, `src/plan-set.js`, `src/project-management.js`, `src/project-routing.js` | 제목·삭제 계획, 25건 묶음, 프로젝트 생성·이동 |
 | 릴레이 | `src/relay-api.js`, `src/remote-relay.js`, `src/relay-trace.js`, `src/remote-ops.js` | 브로커·어댑터(재시도·429 쿨다운·pacer), 릴레이 HTTP 표면, 경계 진단 기록, 허용 op 계약(B 계층과 공용) |
 | 잠금·도구 | `src/maintenance-lock.js`, `src/brief.js`, `src/overhaul.js`, `src/runs-prune.js`, `src/repo-check.js` | 로컬 잠금, 상태 요약(`npm run brief`), 전체 재정비 카드 도구, 중복 본문 정리, 커밋 전 민감 파일 점검 |
+| 분석 자료 | `src/analysis.js`, `src/analysis-runs.js`, `src/analysis-dataset.js`, `src/analysis-zip.js` | 수집본과 작업 이력 읽기, 통합 데이터셋 생성, ZIP 내보내기·가져오기 |
 | 순수 계산·상태 | `src/summary.js`, `src/session.js`, `src/errors.js`, `src/jobs.js`, `src/trash.js`, `src/phases.js`, `src/run-files.js`, `src/fs-json.js`, `src/config.js`, `src/data-dir.js` | 검토 요약·결과 보고, 단계·연결 판정, 오류 설명, 작업 로그·ETA, 삭제후보 목록, 단계 상수, 실행 폴더 파일 이름, JSON 원자적 입출력, 환경 변수, 데이터 폴더·삭제후보 설정 |
 
 **화면**(`public/assets/`)도 같은 원칙이다: `state.js`(공유 상태 하나) ← `dom.js`, `net.js`, `session-client.js` ← 패널(`panel-*.js`, `progress.js`) ← `app.js`(시작점). 패널은 `app.js`를 부르지 않고 `hooks.render`로 갱신을 요청한다.
@@ -100,6 +101,7 @@ Node에서 직접 호출하면 차단되므로 브라우저에서 원격 요청�
 - 앱과 북마클릿 설치 화면은 저장한 언어 선택, 브라우저 선호 언어 순으로 한국어 또는 영어를 고른다. 지원 언어가 없는 브라우저에서는 영어를 보여 준다. 작업 중에는 연결과 검토 상태를 유지하기 위해 앱에서 언어 선택을 잠근다.
 - 앱 시작·상태·종료의 터미널 안내는 시스템 언어가 한국어 또는 영어이면 해당 언어를 쓰고, 그 밖에는 한국어를 쓴다. 더블클릭 실행기의 Node.js 설치 안내와 종료 안내는 실행 파일에서 제공한다.
 - 화면과 서버는 `src/i18n.js`를 공유한다. 번역은 `src/messages-ko.js`와 `src/messages-en.js`에서 같은 키와 매개변수를 쓴다. `npm run repo:check`가 키·매개변수 일치와 화면 문구의 내부 용어(영수증·인벤토리·릴레이 등)·언어 혼입을 검사한다. 키 이름은 문구가 아니라 용도로 짓는다(`app.relayWindowNote`). 새 언어는 사전과 `src/i18n.js`의 지원 언어 목록에 등록한다.
+- 분석 CLI의 한국어·영어 문구는 `src/analysis-messages.js`에 둔다.
 - 수집과 제목 변경·삭제의 HTTP 실패는 응답 상태에서 오류 종류를 정한다. 수집한 제목이나 대화가 적용 시점에 달라졌으면 오류 종류로 새 수집을 안내한다. 오류 종류가 없는 기존 경로는 메시지로 자동 재개와 안내를 판별한다(`src/error-kinds.js`, `src/errors.js`).
 - 작업 상태는 단계와 값으로 판단한다. 로그는 메시지 키와 매개변수를 저장해 읽는 언어에 맞춰 표시한다. 이전 형식의 로그는 저장된 문장을 표시한다. 원격 오류 원문, 대화 제목, 프로젝트 이름, 이미 작성된 제안 근거와 변경 이력은 원문으로 표시한다.
 - 분류 요청문은 화면 언어로 작성하고 새 제목은 대화의 주된 언어를 따르게 한다. 날짜와 시각은 화면 언어에 맞춰 표시한다.
@@ -187,6 +189,7 @@ Node에서 직접 호출하면 차단되므로 브라우저에서 원격 요청�
 | 코드·테스트·기준 문서 | 저장소 | 추적 |
 | 실행 산출물 `runs/` (후보 본문, 제안, 승인, 계획, 영수증, 결과) · 삭제후보 목록 `trash.json` · 알려진 프로젝트 `known-projects.json` · 작업 로그 `jobs/` | 데이터 폴더 | 제외 |
 | 분류체계 `classification-taxonomy.md` | 데이터 폴더 | 제외 |
+| 분석용 내보내기 ZIP과 통합 결과 `analysis/dataset.zip` | 데이터 폴더 | 제외 |
 | 세션 토큰·쿠키 | 브라우저 안에만 | 제외 |
 
 기본 데이터 폴더는 `<repo>/data/`다. 실행 중복은 데이터 폴더의 잠금으로 막는다. 정리는 한 컴퓨터에서 진행하고 다른 컴퓨터에서 시작할 때는 그곳에서 다시 수집한다.
@@ -207,6 +210,16 @@ Node에서 직접 호출하면 차단되므로 브라우저에서 원격 요청�
 | `"trash": { "mode": "auto" }` | 위 기본 프로젝트로 옮긴다. 화면 언어의 기본 이름은 한국어 `삭제후보`, 영어 `Deletion Candidates`다. 대상이 없으면 생성한다. |
 | `"trash": { "mode": "fixed", "name": "프로젝트 이름" }` | 이름으로 지정한 프로젝트로 옮긴다. 대상이 없으면 기본 이름을 쓴다. |
 | `"trash": { "mode": "none" }` | 현재 위치에서 삭제후보로 표시한다. |
+
+## 분석용 자료 합치기
+
+`npm run analysis -- export`는 현재 컴퓨터의 ChatGPT 수집본과 이전에 합친 자료를 ZIP 하나로 만든다. `npm run analysis -- import <ZIP 경로>`는 같은 로컬 자료에 ZIP을 더한 결과를 미리 보여준다. `--apply`를 붙이면 분석 폴더에서 가져오기를 직렬화하고 `analysis/dataset.zip`을 원자적으로 갱신한다. ZIP은 앱이 생성한 형식 버전과 파일별 SHA-256을 검사한 뒤 메모리에서 읽는다. 가져오기와 내보내기는 압축 전 128 MiB까지 지원한다.
+
+가져오기가 강제 종료돼 다음 가져오기가 막히면, 가져오기 명령이 모두 종료된 것을 확인한 뒤 데이터 폴더의 빈 `analysis/.import-lock` 폴더를 삭제하고 다시 실행한다.
+
+- `conversations.jsonl`은 대화 ID당 한 줄이다. 본문 버전은 `mapping` 해시와 현재 분기 노드로 구분한다. 서로 다른 본문 버전의 수정 시각이 겹치거나 시각을 알 수 없어 최신 버전을 정할 수 없으면 `needsReview`에 표시한다. 출처 실행 ID와 수집 시각은 각 본문 버전과 목록 기록에 남긴다. 제목과 프로젝트 이름은 마지막 목록 기록에서도 볼 수 있다.
+- `activity.jsonl`은 수집 범위·시점, 사용자 확정 결정, 개별 적용 결과, 수집 누락·오류를 기록한다. 결정과 적용 결과는 별개로 집계하며 적용 결과의 성공 여부와 확인 상태를 보존한다. 원본에 시각이 없는 결정·결과의 시각은 비워 둔다. 같은 실행의 동일한 기록은 한 번 세고 다른 실행의 작업은 남긴다.
+- `manifest.json`에는 데이터 형식 버전, 집계, 파일별 체크섬이 있다. 두 컴퓨터에 남은 본문만 합칠 수 있다. 목록에만 있는 대화는 본문 없음으로 남고 첨부는 원본 메시지에 포함된 참조만 남는다. 작업 초안, 상세 요청 로그, Codex 제목 정리 기록은 분석 ZIP의 범위 밖이다.
 
 ## 유지하는 안전장치
 

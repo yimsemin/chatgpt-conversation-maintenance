@@ -21,6 +21,10 @@ export function supportedLocale(value) {
 export function translate(locale, key, values = {}) {
   const catalog = registry[supportedLocale(locale) ?? fallbackLocale].messages;
   const template = Object.hasOwn(catalog, key) ? catalog[key] : ko[key];
+  return formatMessage(template, key, values);
+}
+
+export function formatMessage(template, key, values = {}) {
   return typeof template === "string" ? template.replace(placeholder, (match, parameter) =>
     Object.hasOwn(values, parameter) ? String(values[parameter] ?? "") : match) : key;
 }

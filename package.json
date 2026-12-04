@@ -20,6 +20,7 @@
     "stop": "node src/launcher.js stop",
     "status": "node src/launcher.js status",
     "runs:prune": "node src/runs-prune.js",
+    "analysis": "node src/analysis.js",
     "release-notes": "node src/release-notes.js"
   },
   "engines": {
