@@ -2,13 +2,13 @@
 
 ## 브랜치와 외부 반영
 
-- `develop` 없이 `main`만 쓴다. 브랜치·커밋·병합의 공통 규칙은 [AGENTS.md의 공통 작업 규칙](../AGENTS.md#git)을 따르고, 이 문서는 이 저장소에만 해당하는 것을 정한다.
-- 원격 동작, 인증·보안, 민감정보 검사, 대량 삭제·이동에 영향을 주는 변경은 병합 전에 사용자에게 알린다. 푸시·릴리스·공개 전환·공유 이력 재작성은 사용자가 해당 작업을 명시적으로 요청하거나 승인한 뒤 진행한다. 푸시 승인은 해당 작업에만 적용한다.
+- 장기 브랜치는 `main` 하나다. 최신 `main`에서 작업 브랜치를 만들고 PR을 squash로 병합한다. 브랜치·커밋의 공통 규칙은 [AGENTS.md](../AGENTS.md#공통-작업-규칙)를 따른다.
+- 승인된 저장소 작업 범위에서는 스테이징·커밋·작업 브랜치 푸시·PR·병합 단계마다 다시 승인받지 않는다. 원격 동작, 인증·보안, 민감정보 검사 또는 대량 삭제·이동에 영향을 주는 변경은 병합 전에 사용자에게 알린다. 범위 확대, 버전 변경·태그·릴리스, 공개 전환, 공유 이력 재작성은 별도 승인을 받는다. 실제 ChatGPT 계정·데이터에 대한 조작은 [별도 승인 절차](../AGENTS.md#작업-유형별-권한)를 따르며 저장소 작업 승인에 포함되지 않는다.
 
 ## 커밋 검사
 
-- `npm install`의 `prepare`가 `.githooks`를 활성화한다. 훅이 GitHub noreply 이메일과 영어 Conventional Commits 제목(`ysm:commit-lang=en`)을 검사한다. 예시는 `docs(readme): clarify first run`이다.
-- 검증 명령은 `npm test`, `npm run repo:check`, `git diff --check`다. PR을 연 뒤와 병합한 뒤 macOS·Windows의 `Verify` 결과를 확인한다.
+- `npm install`의 `prepare`가 `.githooks`를 활성화한다. 커밋·PR 제목은 영어를 권장하며, 훅과 `Contribution`은 제목·메시지 형식 및 금지 표식을 확인한다. GitHub `noreply` 주소를 사용하고, 로컬에서 이를 강제하려면 `git config --local ysm.requireNoreply true`를 설정한다.
+- 검증 명령은 `npm test`, `npm run repo:check`, `git diff --check`다. 병합 전에 PR의 `Contribution`과 macOS·Windows `Verify` 결과를 확인하고, 병합 후에도 두 환경의 `Verify` 결과를 확인한다.
 - Git에는 코드·테스트·운영 문서와 합성 예시를 둔다. 실제 대화 데이터와 인증정보의 보관 위치는 [AGENTS.md](../AGENTS.md#데이터와-민감정보)를 따른다.
 
 ## 변경 이력
