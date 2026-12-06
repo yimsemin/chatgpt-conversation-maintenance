@@ -8,6 +8,7 @@ export const DEFAULT_PROPOSAL_OPTIONS = Object.freeze({
   titlesOnly: false,
   existingProjectsOnly: true,
   noTrashSuggestions: false,
+  minimalReply: true,
 });
 
 export function validateProposalOptions(value) {
@@ -18,15 +19,20 @@ export function validateProposalOptions(value) {
 
 export function readProposalOptions(runDir) {
   const path = runFiles(runDir).proposalOptions;
-  return existsSync(path) ? validateProposalOptions(readJson(path, message("file.proposalOptions"))) : null;
+  // 옵션이 늘기 전에 저장된 파일에는 새 키가 없으므로 기본값으로 채운다.
+  return existsSync(path)
+    ? validateProposalOptions({ ...DEFAULT_PROPOSAL_OPTIONS, ...readJson(path, message("file.proposalOptions")) })
+    : null;
 }
 
 export function proposalOptionInstructions(options, locale) {
   if (!options) return [];
   const t = translator(locale);
-  if (options.titlesOnly) return [t("prompt.optionTitlesOnly")];
+  const reply = options.minimalReply ? [t("prompt.optionMinimalReply")] : [];
+  if (options.titlesOnly) return [t("prompt.optionTitlesOnly"), ...reply];
   return [
     ...(options.existingProjectsOnly ? [t("prompt.optionExistingProjectsOnly")] : []),
     ...(options.noTrashSuggestions ? [t("prompt.optionNoTrashSuggestions")] : []),
+    ...reply,
   ];
 }

@@ -134,11 +134,12 @@ test("the project picker and scoped scan expose the selected project and its exa
     const knownCounts = catalog.projects.filter((item) => item.conversationCount !== null);
     assert.deepEqual(knownCounts, [{ projectName: name, conversationCount: 11 }]);
 
-    const defaults = { titlesOnly: false, existingProjectsOnly: true, noTrashSuggestions: false };
+    const defaults = { titlesOnly: false, existingProjectsOnly: true, noTrashSuggestions: false, minimalReply: true };
     assert.deepEqual(session.run.proposalOptions, defaults);
     const { run } = await dev.get("/maintenance/proposal");
     const brief = () => formatBrief(buildBrief({ appRoot: join(run.runDir, "..", "..", "..") }));
     assert.match(brief(), /새 프로젝트를 제안하지 않는다/);
+    assert.match(brief(), /3줄 이내/);
 
     const inventory = JSON.parse(readFileSync(run.inventoryPath, "utf8"));
     const proposal = {
@@ -170,6 +171,7 @@ test("the project picker and scoped scan expose the selected project and its exa
     await saveOptions({ ...options, titlesOnly: true });
     assert.match(brief(), /제목만 정리한다/);
     assert.doesNotMatch(brief(), /삭제후보를 제안하지 않는다/);
+    assert.match(brief(), /3줄 이내/);
     assert.ok((await dev.get("/maintenance/proposal")).claudePrompt.includes("Only organize titles for this run"));
     await assert.rejects(() => paste(moveTo("취미")), /제목만 정리해야/);
     await assert.rejects(() => paste(deletion), /제목만 정리해야/);
