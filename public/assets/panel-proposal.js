@@ -21,32 +21,35 @@ export function proposalPanel() {
   const titles = h("input", { type: "checkbox" });
   const existing = h("input", { type: "checkbox" });
   const noTrash = h("input", { type: "checkbox" });
+  const minimal = h("input", { type: "checkbox" });
   const saving = h("span", { class: "small muted", role: "status" });
   let saved = run.proposalOptions;
   const display = () => {
     titles.checked = saved?.titlesOnly ?? false;
     existing.checked = saved?.existingProjectsOnly ?? false;
     noTrash.checked = saved?.noTrashSuggestions ?? false;
-    titles.disabled = copy.disabled = load.disabled = false;
+    minimal.checked = saved?.minimalReply ?? true;
+    titles.disabled = minimal.disabled = copy.disabled = load.disabled = false;
     existing.disabled = noTrash.disabled = titles.checked;
     saving.textContent = "";
   };
   const save = async () => {
-    const options = { titlesOnly: titles.checked, existingProjectsOnly: existing.checked, noTrashSuggestions: noTrash.checked };
-    titles.disabled = existing.disabled = noTrash.disabled = copy.disabled = load.disabled = true;
+    const options = { titlesOnly: titles.checked, existingProjectsOnly: existing.checked, noTrashSuggestions: noTrash.checked, minimalReply: minimal.checked };
+    titles.disabled = existing.disabled = noTrash.disabled = minimal.disabled = copy.disabled = load.disabled = true;
     saving.textContent = t("proposal.savingOptions");
     try {
       saved = await post("/maintenance/proposal/options", { runId: run.id, options });
     } catch (e) { fail(e); }
     finally { display(); }
   };
-  for (const input of [titles, existing, noTrash]) input.addEventListener("change", save);
+  for (const input of [titles, existing, noTrash, minimal]) input.addEventListener("change", save);
   display();
   return h("div", {},
     h("div", { role: "group", "aria-label": t("proposal.options") },
       h("label", { class: "check" }, titles, t("proposal.titlesOnly")),
       h("label", { class: "check" }, existing, t("proposal.existingProjectsOnly")),
       h("label", { class: "check" }, noTrash, t("proposal.noTrashSuggestions")),
+      h("label", { class: "check" }, minimal, t("proposal.minimalReply")),
       saving),
     h("p", { class: "muted", text: t("proposal.sendPrompt") }),
     run?.standardTitlesExcluded ? h("p", { class: "muted small", text: t("proposal.skippedStandardTitles", { count: run.standardTitlesExcluded }) }) : null,
