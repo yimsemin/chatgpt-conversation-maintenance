@@ -83,6 +83,7 @@ export function codexTitleSession({ workspace, dataDir, locale }) {
     approvedCount: draft?.approved ? draft.count : null,
     prompt: review?.items.length && !rows ? translate(locale, "prompt.codexTitles", {
       reviewPath: files.review, proposalPath: files.proposal,
+      titleFocus: translate(locale, "criteria.titleFocus"),
     }) : null,
     job: job ? publicJob(job) : null,
     error: lastJob?.done && !lastJob.ok ? (lastJob.error?.explain?.titleContent?.key || "codex.unavailable") : null,

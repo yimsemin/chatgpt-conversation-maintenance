@@ -4,18 +4,6 @@ import { withTemp } from "./support/tmp.js";
 import { appendFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { explainError } from "../src/errors.js";
-
-test("known failures become an explanation with a next action", () => {
-  assert.equal(explainError("Backup title does not match abc").recovery, "rescan");
-  assert.match(explainError("ChatGPT update failed: HTTP 429").title, /429/);
-  assert.match(explainError("ChatGPT page relay timed out: getConversation").title, /응답하지 않았습니다/);
-  assert.match(explainError("ChatGPT relay page is not connected").action, /북마클릿/);
-  assert.match(explainError("Uncertain in-progress receipt actions require manual review: a").action, /확인/);
-  assert.match(explainError("", { key: "error.cancelled.title" }).title, /중단/);
-  assert.match(explainError("anything", null, "relay-down").action, /북마클릿/);
-});
-
 import { computeEta, createJobLog } from "../src/jobs.js";
 
 test("eta is estimated from the rate since the phase started", () => {

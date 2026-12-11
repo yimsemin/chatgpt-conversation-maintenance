@@ -6,13 +6,14 @@ import { scopeLabel } from "/assets/panel-scan.js";
 import { api, fail } from "/assets/net.js";
 
 // ---------- step 5: result ----------
-export async function loadResult() {
+export async function loadResult(loading) {
   try {
     const data = await api("/maintenance/report");
+    if (!loading.isConnected) return;
     if (!data.ready) { fill($("panel"), h("p", { class: "muted", text: t("result.noReport") })); return; }
     const r = data.report; const todo = r.todo;
     const copy = (text) => h("button", { class: "btn ghost", type: "button", onclick: async (e) => { await navigator.clipboard.writeText(text); e.target.textContent = t("result.copied"); } }, t("result.copy.list"));
-    fill($("panel"), 
+    fill($("panel"),
       h("p", { class: "muted small", text: t("result.finished", { scope: scopeLabel(S.session?.run?.scope), when: stamp(r.finishedAt) }) }),
       h("p", { class: "muted small", text: r.note }),
       r.mismatches.length ? h("p", { class: "chip bad", text: t("result.projectsDiffer", { projects: r.mismatches.join(", ") }) }) : h("p", { class: "chip good", text: t("result.projectsMatch") }),
@@ -37,5 +38,5 @@ export async function loadResult() {
         h("tbody", {}, r.projects.filter((p) => p.delta !== 0 || p.isNew).map((p) => h("tr", {}, h("td", { text: `${p.name}${p.isNew ? t("result.new") : ""}` }), h("td", { class: "num", text: p.before ?? "—" }), h("td", { class: "num", text: p.actualAfter ?? "—" }),
           h("td", { class: `num ${p.delta > 0 ? "up" : "down"}`, text: `${p.delta > 0 ? "+" : ""}${p.delta}` }))))),
       r.projects.some((p) => (p.delta !== 0 || p.isNew) && p.actualAfter == null) ? h("p", { class: "muted small", text: t("result.notReread") }) : null);
-  } catch (e) { fail(e); }
+  } catch (e) { if (loading.isConnected) fail(e); }
 }

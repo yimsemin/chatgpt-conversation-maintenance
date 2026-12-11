@@ -18,7 +18,7 @@ function dataDirFixture() {
   return mkdtempSync(join(tmpdir(), "maintenance-lock-"));
 }
 
-test("acquire writes a holder and release clears it", () => {
+test("a live lock records its holder, blocks a second acquire and clears on release", () => {
   const dataDir = dataDirFixture();
   try {
     assert.equal(lockStatus({ dataDir }).locked, false);
@@ -30,20 +30,11 @@ test("acquire writes a holder and release clears it", () => {
     assert.equal(status.locked, true);
     assert.equal(status.stale, false);
     assert.equal(status.holder.runId, "run-1");
+    assert.throws(() => acquireLock({ dataDir, device: "desktop", runId: "run-2" }), /held by macbook/);
+    assert.equal(lockStatus({ dataDir }).holder.runId, "run-1");
 
     assert.deepEqual(releaseLock({ dataDir }), { locked: false });
     assert.equal(lockStatus({ dataDir }).locked, false);
-  } finally {
-    rmSync(dataDir, { recursive: true, force: true });
-  }
-});
-
-test("a live lock blocks a second acquire", () => {
-  const dataDir = dataDirFixture();
-  try {
-    acquireLock({ dataDir, device: "macbook", runId: "run-1" });
-    assert.throws(() => acquireLock({ dataDir, device: "desktop", runId: "run-2" }),
-      /held by macbook/);
   } finally {
     rmSync(dataDir, { recursive: true, force: true });
   }

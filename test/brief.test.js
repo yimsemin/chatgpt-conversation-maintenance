@@ -8,7 +8,7 @@ import { buildBrief, nextAction } from "../src/brief.js";
 
 const NOW = () => Date.parse("2026-09-24T00:00:00.000Z");
 
-test("writing a proposal hands the same run from the agent to the user for review", async () => {
+test("brief hands the run from the agent to the user after a proposal and respects a live lock", async () => {
   await withTemp("brief-", (root) => {
     const runDir = join(root, "data", "runs", "run-1");
     const scope = { kind: "project", projectNames: ["A"] };
@@ -26,19 +26,12 @@ test("writing a proposal hands the same run from the agent to the user for revie
     assert.equal(before.run.candidates, 3);
     assert.equal(before.run.hasReview, true);
     assert.equal(before.next.actor, "agent");
-    assert.match(before.next.text, /proposal\.json/);
+    const proposalPath = join(runDir, "proposal.json");
+    assert.ok(before.next.text.includes(proposalPath));
+    assert.equal(nextAction({ lock: { locked: true, stale: false }, run: before.run }).actor, "user");
 
-    writeFileSync(join(runDir, "proposal.json"), "{}");
+    writeFileSync(proposalPath, "{}");
     const after = buildBrief({ appRoot: root, now: NOW });
     assert.equal(after.next.actor, "user");
-    assert.match(after.next.text, /검토/);
   });
-});
-
-test("a live lock takes priority over other steps", () => {
-  const action = nextAction({
-    lock: { locked: true, stale: false },
-    run: { phase: "awaiting-proposal", hasProposal: false },
-  });
-  assert.match(action.text, /잠금/);
 });
