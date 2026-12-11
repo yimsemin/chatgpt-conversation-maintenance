@@ -181,7 +181,11 @@ function buildPanel(step) {
   if (step === "scan") panel.append(scanPanel());
   else if (step === "proposal") panel.append(proposalPanel());
   else if (step === "review") { panel.append(h("p", { class: "muted", text: t("app.loading.review") })); loadReview(); }
-  else if (step === "result") { panel.append(h("p", { class: "muted", text: t("app.loading.results") })); loadResult(); }
+  else if (step === "result") {
+    const loading = h("p", { class: "muted", text: t("app.loading.results") });
+    panel.append(loading);
+    loadResult(loading);
+  }
   else if (step === "trash") { panel.append(h("p", { class: "muted", text: t("app.loadingTrash") })); loadTrash(); }
   else if (step === "apply") panel.append(applyReadyPanel());
   else panel.append(scanPanel());
