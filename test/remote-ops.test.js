@@ -10,9 +10,6 @@ test("remote operations accept only fixed operations and parameters", () => {
   assert.throws(() => validateRemoteOperation({ op: "fetch", params: { url: "https://example.com" } }), /Unsupported/);
   assert.throws(() => validateRemoteOperation({ op: "getConversation", params: { id: CID, url: "/x" } }), /unsupported fields/);
   assert.throws(() => validateRemoteOperation({ op: "moveConversation", params: { id: CID, projectId: `${PID}-slug` } }), /Project ID/);
-});
-
-test("patches cannot remove or arbitrarily move a conversation", () => {
   assert.throws(() => validateRemoteOperation({ op: "patchConversation", params: { id: CID, body: { gizmo_id: null } } }), /supported field/);
   assert.throws(() => validateRemoteOperation({ op: "patchConversation", params: { id: CID, body: { title: "x", is_visible: false } } }), /exactly one/);
 });

@@ -69,7 +69,7 @@ export function nextAction({ lock, run }) {
   if (run.phase === PHASE.AWAITING_PROPOSAL && !run.hasProposal) {
     return {
       actor: "agent",
-      text: `"${run.reviewPath}"의 후보와 기준을 읽고 docs/CLASSIFICATION_WORKFLOW.md의 제안 형식에 맞춰 "${run.proposalPath}"을 쓴다. node src/workflow.js validate-proposal "${run.inventoryPath}" "${run.proposalPath}"로 검증한다`,
+      text: `"${run.reviewPath}"의 후보와 기준을 읽고 docs/CLASSIFICATION_WORKFLOW.md의 제목 기준과 제안 형식에 맞춰 "${run.proposalPath}"을 쓴다. node src/workflow.js validate-proposal "${run.inventoryPath}" "${run.proposalPath}"로 검증한다`,
     };
   }
   return { actor: "user", text: `화면에서 제안을 검토한 뒤 ‘${t("review.apply")}’을 누른다` };

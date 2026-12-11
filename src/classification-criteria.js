@@ -14,6 +14,7 @@ const CRITERIA_KEYS = [
   "criteria.undecided",
   "criteria.repo",
   "criteria.titleFormat",
+  "criteria.titleFocus",
   "criteria.keepTitle",
   "criteria.titleContent",
   "criteria.titleProject",

@@ -16,12 +16,12 @@ import { jobEvent } from "../src/web-jobs.js";
 import { sessionData } from "../src/web-views.js";
 import { applyWorkflow, planReuseDecision, resumableRunDir } from "../src/web-workflows.js";
 
-function inventoryFixture(root, warnings = []) {
+function inventoryFixture(root) {
   const inventoryPath = join(root, "inventory.json");
   const inventory = {
     version: 1,
     kind: "conversation-maintenance-inventory",
-    warnings,
+    warnings: [],
     projects: [{ projectName: "조사" }],
     conversations: [
       { conversationId: "c-new", title: "임시 제목", projectName: null },
@@ -85,14 +85,16 @@ test("jobEvent updates a retry notice in place instead of piling up", () => {
   assert.equal(job.events[2].stage, "ready");
 });
 
-test("GUI decisions cover every candidate and validate titles, deletions, and project changes", async () => {
+test("GUI decisions require a complete inventory and validate titles, deletions and project changes", async () => {
   await withTemp("maintenance-web-inv-", (root) => {
     const { pointer, inventory } = inventoryFixture(root);
     const review = (decisions) => buildReviewedDecisionsFromInputs(pointer, inventory, decisions);
-    const result = review([
+    const decisions = [
       { conversationId: "c-new", decision: "keep", newTitle: "새 주제 — 정리 결과", projectName: "신규 조사" },
       { conversationId: "c-proj", decision: "delete" },
-    ]);
+    ];
+    assert.throws(() => buildReviewedDecisionsFromInputs(pointer, { ...inventory, warnings: ["불완전한 수집"] }, decisions), /경고가 있어/);
+    const result = review(decisions);
     assert.equal(result.kind, "reviewed-decisions");
     assert.match(result.inventoryDigest, /^[0-9a-f]{64}$/);
     assert.equal(result.receiptDir, join(root, "receipts"));
@@ -131,15 +133,6 @@ test("GUI decisions cover every candidate and validate titles, deletions, and pr
       { conversationId: "c-proj", decision: "keep", projectName: "조사" },
     ]);
     assert.equal(projectless.decisions[0].projectName, null);
-  });
-});
-
-test("GUI decisions refuse an inventory that still carries warnings", async () => {
-  await withTemp("maintenance-web-inv-", (root) => {
-    const { pointer, inventory } = inventoryFixture(root, ["불완전한 내보내기"]);
-    assert.throws(() => buildReviewedDecisionsFromInputs(pointer, inventory, [
-      { conversationId: "c-new", decision: "delete" },
-    ]), /경고가 있어/);
   });
 });
 

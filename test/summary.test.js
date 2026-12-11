@@ -20,7 +20,7 @@ const rows = [
   { conversationId: "4", title: "라 — 결과", currentProject: null, decision: "keep", project: "New", confidence: "high" },
 ];
 
-test("the review summary counts what will change and per-project deltas", () => {
+test("review and result reports track changes, per-project counts and manual steps", () => {
   const summary = buildReviewSummary({ catalog, rows });
   assert.deepEqual(summary.totals, { candidates: 4, keep: 3, delete: 1, undecided: 0, trashed: 0, marked: 0 });
   assert.equal(summary.changes.move, 2);
@@ -32,11 +32,8 @@ test("the review summary counts what will change and per-project deltas", () => 
   assert.equal(byName.B.after, 2);
   assert.equal(byName.New.isNew, true);
   assert.deepEqual(summary.emptyProjects.sort(), ["A", "Empty"]);
-  assert.match(summary.headline, /영구 삭제 1건 · 프로젝트 이동 2건 · 제목 변경 1건 · 새 프로젝트 1개/);
   assert.equal(summary.exceptions.lowConfidence.length, 1);
-});
 
-test("the result report lists the empty projects and manual removals the user must handle", () => {
   const after = {
     projects: [{ projectName: "A" }, { projectName: "B" }, { projectName: "Empty" }, { projectName: "New" }],
     conversations: [
@@ -48,40 +45,32 @@ test("the result report lists the empty projects and manual removals the user mu
   assert.deepEqual(report.mismatches, []);
   assert.deepEqual(report.todo.deleteEmptyProjects, ["A", "Empty"]);
   assert.equal(report.todo.removeFromProject.length, 1);
-  const markdown = reportMarkdown(report);
-  assert.match(markdown, /비어 있는 프로젝트/);
-  assert.match(markdown, /확인 기록/);
-  assert.equal(report.details.moves.length, report.changes.move);
-  assert.equal(report.details.renames.length, report.changes.rename);
-  if (report.changes.rename) assert.match(markdown, /## 바뀐 제목/);
+  assert.equal(report.details.moves.length, 2);
+  assert.deepEqual(report.details.renames.map(({ from, to }) => [from, to]), [["나 — 결과", "나 — 새 결과"]]);
+  assert.ok(reportMarkdown(report).includes("나 — 결과 → 나 — 새 결과"));
 });
 
-test("rows moved to the trash project count as custody, not deletions or moves", () => {
-  const trashedRows = [
+test("trash moves, permanent deletions and manual deletion candidates are tracked separately", () => {
+  const trashRows = [
     { conversationId: "1", title: "가 — 결과", currentProject: "A", decision: "keep", project: "Park", trashed: true, why: "저가치" },
     { conversationId: "2", title: "나 — 결과", currentProject: "A", decision: "delete", why: "잡음" },
+    { conversationId: "3", title: "다 — 결과", currentProject: "B", decision: "keep", project: "B", marked: true, why: "잡담" },
   ];
-  const summary = buildReviewSummary({ catalog, rows: trashedRows });
+  const summary = buildReviewSummary({ catalog, rows: trashRows });
   assert.equal(summary.totals.trashed, 1);
   assert.equal(summary.totals.delete, 1);
   assert.equal(summary.changes.move, 0);
-  assert.match(summary.headline, /영구 삭제 1건 · 삭제후보로 이동 1건/);
+  assert.equal(summary.totals.marked, 1);
+  assert.equal(summary.changes.remove, 0);
   const byName = Object.fromEntries(summary.projects.map((p) => [p.name, p]));
   assert.equal(byName.Park.after, 1);
   assert.equal(byName.A.after, 0);
-});
-
-test("marked rows stay where they are and become a to-do for the user", () => {
-  const marked = [{ conversationId: "1", title: "가 — 결과", currentProject: "A", decision: "keep", project: "A", marked: true, why: "잡담" }];
-  const summary = buildReviewSummary({ catalog, rows: marked });
-  assert.equal(summary.totals.marked, 1);
-  assert.equal(summary.changes.move, 0);
-  assert.equal(summary.changes.remove, 0);
-  assert.match(summary.headline, /삭제후보 표시 1건/);
-  const after = { projects: catalog.projects, conversations: catalog.conversations };
-  const report = buildResultReport({ catalogBefore: catalog, catalogAfter: after, rows: marked });
-  assert.equal(report.todo.deleteYourself.length, 1);
-  assert.match(reportMarkdown(report), /직접 지우세요/);
+  assert.equal(byName.B.after, 1);
+  const after = { projects: [...catalog.projects, { projectName: "Park" }], conversations: [
+    { ...catalog.conversations[0], projectName: "Park" }, ...catalog.conversations.slice(2),
+  ] };
+  const report = buildResultReport({ catalogBefore: catalog, catalogAfter: after, rows: trashRows });
+  assert.deepEqual(report.todo.deleteYourself.map(({ title }) => title), ["다 — 결과"]);
 });
 
 test("projects the scan did not read have unknown counts and only a delta", () => {

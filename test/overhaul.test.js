@@ -77,31 +77,25 @@ test("card validation requires exactly one well-formed card per conversation", (
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-test("assemble derives project actions and passes the proposal validator", () => {
+test("assemble derives project actions and requires standard titles for deletion candidates", () => {
   const { root, inventoryPath } = setup();
   try {
     const dir = join(root, "verdicts");
     mkdirSync(dir);
-    writeFileSync(join(dir, "v.json"), JSON.stringify([
+    const verdictsFile = join(dir, "v.json");
+    const proposalPath = join(root, "proposal.json");
+    const verdicts = [
       { id: ID1, decision: "keep", title: "일반 대화 검토 — 제목과 프로젝트 정리", project: null, confidence: "high", why: "고유 결과" },
-      { id: ID2, decision: "delete", title: "잡음 대화 — 삭제후보", confidence: "high", why: "잡음" },
-    ]));
-    const { validation } = assembleProposal(inventoryPath, dir, join(root, "proposal.json"));
-    assert.deepEqual(validation.decisionCounts, { keep: 1, delete: 1, undecided: 0 });
-    const proposal = JSON.parse(readFileSync(join(root, "proposal.json"), "utf8"));
-    assert.equal(proposal.items.find((i) => i.conversationId === ID1).suggestedProjectAction, "none");
-  } finally { rmSync(root, { recursive: true, force: true }); }
-});
-
-test("a deletion candidate with a non-standard title needs a standard title in the proposal", () => {
-  const { root, inventoryPath } = setup();
-  try {
-    const dir = join(root, "verdicts");
-    mkdirSync(dir);
-    writeFileSync(join(dir, "v.json"), JSON.stringify([
-      { id: ID1, decision: "keep", title: "일반 대화 검토 — 제목과 프로젝트 정리", project: null, confidence: "high", why: "유지" },
       { id: ID2, decision: "delete", confidence: "high", why: "잡음" },
-    ]));
-    assert.throws(() => assembleProposal(inventoryPath, dir, join(root, "proposal.json")), /standard/);
+    ];
+    writeFileSync(verdictsFile, JSON.stringify(verdicts));
+    assert.throws(() => assembleProposal(inventoryPath, dir, proposalPath), /standard/);
+
+    verdicts[1].title = "잡음 대화 — 삭제후보";
+    writeFileSync(verdictsFile, JSON.stringify(verdicts));
+    const { validation } = assembleProposal(inventoryPath, dir, proposalPath);
+    assert.deepEqual(validation.decisionCounts, { keep: 1, delete: 1, undecided: 0 });
+    const proposal = JSON.parse(readFileSync(proposalPath, "utf8"));
+    assert.equal(proposal.items.find((i) => i.conversationId === ID1).suggestedProjectAction, "none");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

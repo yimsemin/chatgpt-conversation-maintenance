@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { appStatus } from "../src/app-status.js";
 import { bodyLimitForPath } from "../src/server.js";
 import { withTemp } from "./support/tmp.js";
 
@@ -66,6 +68,30 @@ test("the launcher serves the app from another working directory and manages a s
     assert.equal(stopped.status, 0, stopped.stderr);
     assert.equal((await closed)[0], 0);
     assert.match(run("status").stdout, /실행 중인 대화 정리 앱이 없습니다|is not running/);
+  });
+});
+
+// 2026-12-02: 앱 폴더 안의 별도 데이터 폴더에 보고서를 쓰면 재시작 안내가 떴다.
+test("run artifacts do not trigger a restart notice", async () => {
+  await withTemp("chatgpt-restart-test-", (root) => {
+    const { startedAt } = appStatus(root);
+    const modifiedAt = new Date(Date.parse(startedAt) + 1000);
+    for (const dataDir of ["data", "custom-data"]) {
+      const runDir = join(root, dataDir, "runs", "sample");
+      mkdirSync(runDir, { recursive: true });
+      for (const name of ["review.json", "proposal.json", "report.json", "report.md"]) {
+        const path = join(runDir, name);
+        writeFileSync(path, "sample");
+        utimesSync(path, modifiedAt, modifiedAt);
+        assert.equal(appStatus(root).codeChanged, false, `${dataDir}/${name}`);
+      }
+    }
+
+    mkdirSync(join(root, "src"));
+    const source = join(root, "src", "sample.js");
+    writeFileSync(source, "// sample");
+    utimesSync(source, modifiedAt, modifiedAt);
+    assert.equal(appStatus(root).codeChanged, true);
   });
 });
 
