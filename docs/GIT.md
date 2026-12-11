@@ -8,7 +8,7 @@
 ## 커밋 검사
 
 - `npm install`의 `prepare`가 `.githooks`를 활성화한다. 커밋·PR 제목은 영어를 권장하며, 훅과 `Contribution`은 제목·메시지 형식 및 금지 표식을 확인한다. GitHub `noreply` 주소를 사용하고, 로컬에서 이를 강제하려면 `git config --local ysm.requireNoreply true`를 설정한다.
-- 검증 명령은 `npm test`, `npm run repo:check`, `git diff --check`다. 병합 전에 PR의 `Contribution`과 macOS·Windows `Verify` 결과를 확인하고, 병합 후에도 두 환경의 `Verify` 결과를 확인한다.
+- 검증 명령은 `npm test`, `npm run repo:check`, `git diff --check`다. 병합 전에 PR의 `Contribution`을 확인한다. 문서만 바뀐 PR이 아니면 macOS·Windows `Verify`도 확인한다.
 - Git에는 코드·테스트·운영 문서와 합성 예시를 둔다. 실제 대화 데이터와 인증정보의 보관 위치는 [AGENTS.md](../AGENTS.md#데이터와-민감정보)를 따른다.
 
 ## 변경 이력
