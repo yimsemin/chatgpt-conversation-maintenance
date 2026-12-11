@@ -2,13 +2,13 @@
 
 ## 브랜치와 외부 반영
 
-- 장기 브랜치는 `main` 하나다. 최신 `main`에서 작업 브랜치를 만들고 PR을 squash로 병합한다. 브랜치·커밋의 공통 규칙은 [AGENTS.md](../AGENTS.md#공통-작업-규칙)를 따른다.
-- 승인된 저장소 작업 범위에서는 스테이징·커밋·작업 브랜치 푸시·PR·병합 단계마다 다시 승인받지 않는다. 원격 동작, 인증·보안, 민감정보 검사 또는 대량 삭제·이동에 영향을 주는 변경은 병합 전에 사용자에게 알린다. 범위 확대, 버전 변경·태그·릴리스, 공개 전환, 공유 이력 재작성은 별도 승인을 받는다. 실제 ChatGPT 계정·데이터에 대한 조작은 [별도 승인 절차](../AGENTS.md#작업-유형별-권한)를 따르며 저장소 작업 승인에 포함되지 않는다.
+- 장기 브랜치는 `main` 하나다. 최신 `origin/main`에서 작업 브랜치를 만들고 PR을 squash로 병합한다. 브랜치·커밋의 공통 규칙은 [AGENTS.md](../AGENTS.md#공통-작업-규칙)를 따른다.
+- 푸시에는 명시적 승인이 필요하다. 승인된 범위의 스테이징·커밋·작업 브랜치 푸시·PR·병합은 단계마다 다시 승인받지 않는다. 원격 동작, 인증·보안, 민감정보 검사 또는 대량 삭제·이동에 영향을 주는 변경은 병합 전에 사용자에게 알린다. 범위 확대, 버전 변경·태그·릴리스, 공개 전환, 공유 이력 재작성은 별도 승인을 받는다. 실제 ChatGPT 계정·데이터에 대한 조작은 [별도 승인 절차](../AGENTS.md#작업-유형별-권한)를 따른다.
 
 ## 커밋 검사
 
-- `npm install`의 `prepare`가 `.githooks`를 활성화한다. 커밋·PR 제목은 영어를 권장하며, 훅과 `Contribution`은 제목·메시지 형식 및 금지 표식을 확인한다. GitHub `noreply` 주소를 사용하고, 로컬에서 이를 강제하려면 `git config --local ysm.requireNoreply true`를 설정한다.
-- 검증 명령은 `npm test`, `npm run repo:check`, `git diff --check`다. 병합 전에 PR의 `Contribution`을 확인한다. 문서만 바뀐 PR이 아니면 macOS·Windows `Verify`도 확인한다.
+- `npm install`의 `prepare`가 `.githooks`를 활성화한다. 로컬 커밋 훅은 제목 형식을 검사하고 AI 표식과 트레일러를 정리한다. 커밋·PR 제목은 영어를 권장한다. 예시는 `docs(readme): clarify first run`이다. GitHub `noreply` 주소를 사용하고, 로컬 훅에서 이를 강제하려면 `git config --local ysm.requireNoreply true`를 설정한다. `npm run repo:check`는 Git 이력의 작성자와 커미터 이메일도 검사한다.
+- PR을 병합하기 전에 `npm test`, `npm run repo:check`, `git diff --check`를 로컬에서 실행한다. `--no-verify`로 훅을 우회하지 않는다. GitHub Actions의 `Verify`는 [릴리스](#릴리스) 단계에서 실행한다.
 - Git에는 코드·테스트·운영 문서와 합성 예시를 둔다. 실제 대화 데이터와 인증정보의 보관 위치는 [AGENTS.md](../AGENTS.md#데이터와-민감정보)를 따른다.
 
 ## 변경 이력
@@ -23,9 +23,9 @@
 ## 릴리스
 
 1. 승인과 깨끗한 `main` 작업 트리를 확인한다. `[Unreleased]`에서 중복을 정리한다.
-2. `chore/release-vX.Y.Z` 브랜치에서 `node src/release-notes.js release <X.Y.Z>`로 변경 이력과 패키지 버전을 함께 갱신하고 릴리스 파일 두 개만 `chore(release): vX.Y.Z`로 커밋한다. `Added`가 있으면 최소 minor를 올린다.
+2. `chore/release-vX.Y.Z` 브랜치에서 `node src/release-notes.js release <X.Y.Z>`로 변경 이력과 패키지 버전을 함께 갱신하고 `CHANGELOG.md`와 `package.json`만 `chore(release): vX.Y.Z`로 커밋한다. `Added`가 있으면 최소 minor를 올린다.
 3. 커밋 검사가 통과하면 PR을 올려 squash로 병합한다.
-4. Actions의 `Verify`를 `main`에서 실행하고 릴리스 대상 커밋의 전체 SHA를 입력한다. 실행 SHA가 같고 Windows·macOS가 모두 통과하면 해당 커밋에 annotated 태그를 만들어 푸시한다(`git tag -a vX.Y.Z -m "vX.Y.Z"`). `node src/release-notes.js notes <X.Y.Z>`의 출력을 GitHub Release 본문으로 쓴다. 배포 소스는 `main`이며 Release 첨부 파일은 쓰지 않는다.
+4. Actions의 `Verify`를 `main`에서 실행하고 릴리스 대상 커밋의 전체 SHA를 `release_commit`에 입력한다. 실행 SHA가 같고 Windows·macOS가 모두 통과하면 해당 커밋에 annotated 태그를 만들어 푸시한다(`git tag -a vX.Y.Z -m "vX.Y.Z"`). `node src/release-notes.js notes <X.Y.Z>`의 출력을 GitHub Release 본문으로 쓴다. 배포 소스는 `main`이며 Release 첨부 파일은 쓰지 않는다.
 5. 병합이 끝난 작업 브랜치를 로컬·원격에서 지운다.
 
 ## 공개 전 점검
