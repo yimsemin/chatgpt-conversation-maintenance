@@ -1,9 +1,11 @@
 name: Verify
 
 on:
-  push:
-    branches: [main]
   pull_request:
+    branches: [main]
+    paths-ignore:
+      - README.md
+      - 'docs/**/*.md'
 
 permissions:
   contents: read
