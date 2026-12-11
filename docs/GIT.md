@@ -25,7 +25,7 @@
 1. 승인과 깨끗한 `main` 작업 트리를 확인한다. `[Unreleased]`에서 중복을 정리한다.
 2. `chore/release-vX.Y.Z` 브랜치에서 `node src/release-notes.js release <X.Y.Z>`로 변경 이력과 패키지 버전을 함께 갱신하고 릴리스 파일 두 개만 `chore(release): vX.Y.Z`로 커밋한다. `Added`가 있으면 최소 minor를 올린다.
 3. 커밋 검사가 통과하면 PR을 올려 squash로 병합한다.
-4. 병합된 `main`의 커밋에 annotated 태그를 만들어 푸시한다(`git tag -a vX.Y.Z -m "vX.Y.Z"`). `node src/release-notes.js notes <X.Y.Z>`의 출력을 GitHub Release 본문으로 쓴다. 배포 소스는 `main`이며 Release 첨부 파일은 쓰지 않는다.
+4. Actions의 `Verify`를 `main`에서 실행하고 릴리스 대상 커밋의 전체 SHA를 입력한다. 실행 SHA가 같고 Windows·macOS가 모두 통과하면 해당 커밋에 annotated 태그를 만들어 푸시한다(`git tag -a vX.Y.Z -m "vX.Y.Z"`). `node src/release-notes.js notes <X.Y.Z>`의 출력을 GitHub Release 본문으로 쓴다. 배포 소스는 `main`이며 Release 첨부 파일은 쓰지 않는다.
 5. 병합이 끝난 작업 브랜치를 로컬·원격에서 지운다.
 
 ## 공개 전 점검
