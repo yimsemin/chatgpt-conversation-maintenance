@@ -50,7 +50,7 @@
 ## 데이터와 민감정보
 
 - Git에는 코드, 테스트, 운영 문서만 둔다. `runs/`(결정·계획·영수증·결과 보고서 포함), `jobs/`(작업 로그), `trash.json`(삭제후보 목록), `known-projects.json`, 잠금, `classification-taxonomy.md`, 대화 본문·첨부 참조는 데이터 폴더(기본 `<repo>/data/`, `--data-dir` 또는 `.local/config.json`의 `dataDir`)에만 둔다. 새 실행 산출물은 `runs/<고유-run-id>/` 아래에만 만든다.
-- `.local/config.json`(Git 밖)에는 데이터 폴더 위치와 삭제후보 처리 기본값(`trash`)만 둔다. **프로젝트 주소·ID는 설정·문서·테스트·커밋에 적지 않는다**(이름만 쓴다). 프로젝트 링크로 프로젝트를 고르는 기능을 위해 ID는 데이터 폴더의 `known-projects.json`에만 있다(Git 밖).
+- `.local/config.json`(Git 밖)에는 데이터 폴더 위치, 삭제후보 처리 기본값(`trash`), 새 버전 확인 여부(`updateCheck`)만 둔다. **프로젝트 주소·ID는 설정·문서·테스트·커밋에 적지 않는다**(이름만 쓴다). 프로젝트 링크로 프로젝트를 고르는 기능을 위해 ID는 데이터 폴더의 `known-projects.json`에만 있다(Git 밖).
 - 세션 JSON, 액세스 토큰, 쿠키, Chrome 프로필, 환경 파일과 개인키를 저장·출력·커밋하지 않는다. 로그에 토큰·쿠키·대화 본문을 남기지 않는다.
 - GitHub Actions, Secrets, 아티팩트에 ChatGPT 인증정보를 넣지 않는다.
 - 백업·동기화는 사용자의 백업 프로그램이 한다. **Git·GitHub는 그 경로에 쓰지 않는다.** ChatGPT 관련 파일을 저장소로 끌어오지 않는다.

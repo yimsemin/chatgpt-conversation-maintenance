@@ -698,5 +698,10 @@ export const messages = Object.freeze({
   "workflow.trashScan": "Checking conversations in the “{project}” project (read-only).",
   "workflow.trashSync": "Removed {released} of {total} candidates from the list because they were already deleted or moved. Remaining: {remaining}.",
   "workflow.unknownReason": "Unknown reason",
-  "workflow.verify": "Checking the applied changes against the approved decisions."
+  "workflow.verify": "Checking the applied changes against the approved decisions.",
+  "update.available": "New version v{version}",
+  "update.howTo": "Send the request below to an AI agent (Claude Code, Codex, etc.) that has this repository open and it will update the app. If a collection or apply is running, send it after it finishes.",
+  "update.copyPrompt": "Copy update request",
+  "update.copied": "Copied",
+  "prompt.update": "Update the conversation cleanup app in this repository to release v{version}.\n1. Stop the app with `npm run stop`. If it refuses because a job is running, do not force it; tell me.\n2. If `git status --porcelain` shows changes or the current branch is not main, change nothing and tell me.\n3. Run `git fetch origin tag v{version}`, then `git merge --ff-only v{version}`. If it fails, tell me without using reset, stash or force options. Do not use `git pull`.\n4. If this is not a Git repository (ZIP install), clone release v{version} into a new folder and copy data/ and .local/ from the old one. Do not delete the old folder.\n5. Check that the Node.js version satisfies engines in package.json.\n6. Do not start the app; tell me how to start it again. If the first two numbers of RELAY_VERSION in src/app-version.js changed, also tell me how to reinstall the bookmarklet."
 });

@@ -33,7 +33,7 @@ ChatGPT가 기본 화면이다. 도움말 영역 아래의 **Codex 채팅 제목
 | 릴레이 | `src/relay-api.js`, `src/remote-relay.js`, `src/relay-trace.js`, `src/remote-ops.js` | 브로커·어댑터(재시도·429 쿨다운·pacer), 릴레이 HTTP 표면, 경계 진단 기록, 허용 op 계약(B 계층과 공용) |
 | 잠금·도구 | `src/maintenance-lock.js`, `src/brief.js`, `src/overhaul.js`, `src/runs-prune.js`, `src/repo-check.js` | 로컬 잠금, 상태 요약(`npm run brief`), 전체 재정비 카드 도구, 중복 본문 정리, 커밋 전 민감 파일 점검 |
 | 분석 자료 | `src/analysis.js`, `src/analysis-runs.js`, `src/analysis-dataset.js`, `src/analysis-zip.js` | 수집본과 작업 이력 읽기, 통합 데이터셋 생성, ZIP 내보내기·가져오기 |
-| 순수 계산·상태 | `src/summary.js`, `src/session.js`, `src/errors.js`, `src/jobs.js`, `src/trash.js`, `src/phases.js`, `src/run-files.js`, `src/fs-json.js`, `src/config.js`, `src/data-dir.js` | 검토 요약·결과 보고, 단계·연결 판정, 오류 설명, 작업 로그·ETA, 삭제후보 목록, 단계 상수, 실행 폴더 파일 이름, JSON 원자적 입출력, 환경 변수, 데이터 폴더·삭제후보 설정 |
+| 순수 계산·상태 | `src/summary.js`, `src/session.js`, `src/errors.js`, `src/jobs.js`, `src/trash.js`, `src/phases.js`, `src/run-files.js`, `src/fs-json.js`, `src/config.js`, `src/data-dir.js`, `src/update-check.js` | 검토 요약·결과 보고, 단계·연결 판정, 오류 설명, 작업 로그·ETA, 삭제후보 목록, 단계 상수, 실행 폴더 파일 이름, JSON 원자적 입출력, 환경 변수, 데이터 폴더·삭제후보 설정, 새 버전 확인 |
 
 **화면**(`public/assets/`)도 같은 원칙이다: `state.js`(공유 상태 하나) ← `dom.js`, `net.js`, `session-client.js` ← 패널(`panel-*.js`, `progress.js`) ← `app.js`(시작점). 패널은 `app.js`를 부르지 않고 `hooks.render`로 갱신을 요청한다.
 
@@ -199,17 +199,20 @@ Node에서 직접 호출하면 차단되므로 브라우저에서 원격 요청�
 ```json
 {
   "dataDir": "data",
-  "trash": { "mode": "auto" }
+  "trash": { "mode": "auto" },
+  "updateCheck": true
 }
 ```
 
-두 키는 각각 생략할 수 있다. 경로를 바꿀 때는 사용할 폴더 경로로 `dataDir`을 바꾼다.
+각 키는 생략할 수 있다. 경로를 바꿀 때는 사용할 폴더 경로로 `dataDir`을 바꾼다.
 
 | 설정 | 동작 |
 | --- | --- |
 | `"trash": { "mode": "auto" }` | 위 기본 프로젝트로 옮긴다. 화면 언어의 기본 이름은 한국어 `삭제후보`, 영어 `Deletion Candidates`다. 대상이 없으면 생성한다. |
 | `"trash": { "mode": "fixed", "name": "프로젝트 이름" }` | 이름으로 지정한 프로젝트로 옮긴다. 대상이 없으면 기본 이름을 쓴다. |
 | `"trash": { "mode": "none" }` | 현재 위치에서 삭제후보로 표시한다. |
+
+`updateCheck`(기본 `true`)는 새 버전 확인이다. 앱을 켤 때 로컬 서버가 GitHub의 최신 Release를 한 번 읽고, 지금 버전보다 높으면 화면 위쪽에 알린다. 내보내는 데이터는 없고 확인에 실패하면 알림 없이 동작한다. 업데이트는 화면의 요청문을 받은 에이전트가 릴리스 태그까지 `git merge --ff-only`로 진행하며 앱은 자기 코드를 바꾸지 않는다. `MAINTENANCE_ROOT`를 쓰는 자동 시험·모의 서버는 확인하지 않는다.
 
 ## 분석용 자료 합치기
 

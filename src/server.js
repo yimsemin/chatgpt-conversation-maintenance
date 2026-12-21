@@ -23,6 +23,7 @@ import { handleRemoteRelayRequest } from "./remote-relay.js";
 import { APP_VERSION, RELAY_VERSION, REPO_URL } from "./app-version.js";
 import { changelogForScreen, readChangelog } from "./release-notes.js";
 import { appStatus } from "./app-status.js";
+import { availableUpdate, checkForUpdate } from "./update-check.js";
 import { jobs } from "./web-jobs.js";
 import { MAX_BODY_BYTES, appFolders, jsonResponse, readRequestJson } from "./web-common.js";
 
@@ -124,6 +125,10 @@ const server = createServer(async (req, res) => {
   } else if (req.method === "GET" && req.url === "/changelog") {
     jsonResponse(res, 200, { version: APP_VERSION, sections: changelogForScreen(readChangelog()) });
 
+  // 확인된 새 버전의 변경 내용(없으면 null).
+  } else if (req.method === "GET" && req.url === "/update") {
+    jsonResponse(res, 200, { update: availableUpdate() });
+
   // 앱 종료. 실행 중인 작업이 있으면 force 없이는 거절한다(작업이 도중에 끊기지 않게).
   } else if (req.method === "POST" && req.url === "/app/shutdown") {
     let force = false;
@@ -205,6 +210,7 @@ function isFirstUse() {
 
 export function startServer() {
   server.listen(PORT, HOST, () => {
+    checkForUpdate(appFolders().workspace); // 기다리지 않는다
     const line = "─".repeat(58);
     console.log(`\n${line}\n${t("cli.started", { pid: process.pid, url: LOCAL_URL, bookmarklet: t("bookmarklet.name") })}`);
     // 정리 창은 북마클릿이 연다. 첫 실행에는 북마클릿 설치 안내를 연다.

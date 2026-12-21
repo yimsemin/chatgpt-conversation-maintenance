@@ -17,6 +17,7 @@
     <a class="btn ghost" id="codex-back" href="#" hidden>__MSG_codex.back__</a>
     <select id="language" aria-label="__MSG_common.language__">__LANGUAGE_OPTIONS__</select>
     <button class="pill" id="version" type="button" title="__MSG_app.releaseNotesButton__">v__APP_VERSION__</button>
+    <button class="pill update" id="update" type="button" hidden></button>
     <a class="pill" href="__REPO_URL__" target="_blank" rel="noopener noreferrer" title="__MSG_app.repository__">GitHub</a>
     <button class="pill" id="relay-pill" type="button" aria-live="polite"><i class="dot"></i><span id="relay-label">__MSG_app.checkingConnection__</span></button>
     <button class="icon" id="theme" type="button" title="__MSG_app.toggleTheme__" aria-label="__MSG_app.toggleTheme__">◐</button>
@@ -73,6 +74,15 @@
     <h2>__MSG_app.releaseNotes__</h2>
     <div id="changelog-body" class="changelog"></div>
     <div class="row"><button class="btn ghost" value="close">__MSG_app.close__</button></div>
+  </form>
+</dialog>
+<dialog id="update-dialog">
+  <form method="dialog">
+    <h2 id="update-title"></h2>
+    <p class="small">__MSG_update.howTo__</p>
+    <div id="update-prompt" class="callout"></div>
+    <div id="update-body" class="changelog"></div>
+    <div class="row"><button class="btn" id="update-copy" type="button">__MSG_update.copyPrompt__</button><button class="btn ghost" value="close">__MSG_app.close__</button></div>
   </form>
 </dialog>
 <dialog id="confirm"><form method="dialog" id="confirm-form"></form></dialog>

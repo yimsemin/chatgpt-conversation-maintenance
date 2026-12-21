@@ -698,5 +698,10 @@ export const messages = Object.freeze({
   "workflow.trashScan": "삭제후보 프로젝트 「{project}」의 지금 대화를 읽습니다(읽기 전용).",
   "workflow.trashSync": "삭제후보 {total}건 중 {released}건은 이미 지웠거나 옮기셔서 목록에서 뺐습니다. 남은 것 {remaining}건.",
   "workflow.unknownReason": "원인을 알 수 없습니다",
-  "workflow.verify": "승인된 결정과 적용 기록이 서로 맞는지 확인합니다."
+  "workflow.verify": "승인된 결정과 적용 기록이 서로 맞는지 확인합니다.",
+  "update.available": "새 버전 v{version}",
+  "update.howTo": "이 저장소를 연 AI 에이전트(Claude Code·Codex 등)에게 아래 요청문을 전달하면 업데이트합니다. 수집이나 적용이 진행 중이면 끝난 뒤에 전달하세요.",
+  "update.copyPrompt": "업데이트 요청문 복사",
+  "update.copied": "복사했습니다",
+  "prompt.update": "이 저장소의 대화 정리 앱을 릴리스 v{version}(으)로 업데이트해줘.\n1. `npm run stop`으로 앱을 꺼. 진행 중인 작업 때문에 거절되면 강제로 끄지 말고 알려줘.\n2. `git status --porcelain`에 변경이 있거나 현재 브랜치가 main이 아니면 아무것도 바꾸지 말고 알려줘.\n3. `git fetch origin tag v{version}`을 실행한 뒤 `git merge --ff-only v{version}`로 올려. 실패하면 reset·stash·강제 옵션 없이 알려줘. `git pull`은 쓰지 마.\n4. Git 저장소가 아니면(ZIP 설치) 새 폴더에 릴리스 v{version}을 clone하고 기존 폴더의 data/와 .local/을 복사해. 기존 폴더는 지우지 마.\n5. Node.js 버전이 package.json의 engines를 충족하는지 확인해.\n6. 앱은 켜지 말고, 내가 다시 켜는 방법을 알려줘. src/app-version.js의 RELAY_VERSION에서 앞 두 자리가 바뀌었으면 북마클릿 재설치 방법도 알려줘."
 });
