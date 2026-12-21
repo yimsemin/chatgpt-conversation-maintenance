@@ -44,6 +44,12 @@ export function configuredTrash(appRoot = MODULE_ROOT, defaultName = DEFAULT_TRA
   return fallback;
 }
 
+// 새 버전 확인은 .local/config.json 의 "updateCheck": false 로 끈다.
+export function updateCheckEnabled(appRoot = MODULE_ROOT) {
+  try { return JSON.parse(readFileSync(join(appRoot, ".local", "config.json"), "utf8"))?.updateCheck !== false; }
+  catch { return true; }
+}
+
 export function resolveDataDir({ dataDir = "", appRoot = MODULE_ROOT, create = true } = {}) {
   const requested = String(dataDir || "").trim() || configuredDataDir(appRoot) || join(appRoot, "data");
   const absolute = isAbsolute(requested) ? resolve(requested) : resolve(appRoot, requested);

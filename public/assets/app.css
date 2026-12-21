@@ -193,6 +193,8 @@ dialog form > * + * { margin-top:var(--s2); }
 .changelog { max-height:60vh; overflow:auto; }
 .changelog h3 { margin:var(--s2) 0 var(--s1); }
 .changelog ul { margin:0; padding-left:1.2em; }
+.pill.update { color:var(--accent); font-weight:700; }
+#update-prompt, #update-body { max-height:28vh; overflow:auto; }
 
 /* ---- 북마클릿 안내 페이지(bookmarklet.html) ---- */
 .page { width:min(680px,calc(100% - 32px)); margin:0 auto; padding:var(--s4) 0 64px; }

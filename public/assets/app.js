@@ -12,7 +12,7 @@ import { proposalPanel } from "/assets/panel-proposal.js";
 import { loadReview } from "/assets/panel-review.js";
 import { loadResult } from "/assets/panel-result.js";
 import { loadTrash } from "/assets/panel-trash.js";
-import { initChangelog } from "/assets/changelog.js";
+import { initChangelog, renderUpdateNotice } from "/assets/changelog.js";
 import { renderCodexPanel, resetCodexPanel } from "/assets/panel-codex.js";
 
 const BOOTED_AT = Date.now();
@@ -79,6 +79,7 @@ function render() {
 // 지금 돌고 있는 앱 프로세스를 항상 보여 준다: 무엇이 돌고 있는지, 어떻게 끄는지, 시작한 뒤 코드가 바뀌었는지.
 function renderAppInfo(app = S.session?.app) {
   const box = $("app-info");
+  renderUpdateNotice(app?.newVersion);
   if (!app) { box.hidden = true; return; }
   box.hidden = false;
   const since = duration(app.uptimeSeconds);

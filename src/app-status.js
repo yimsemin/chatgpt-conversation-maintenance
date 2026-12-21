@@ -3,6 +3,7 @@
 import { readdirSync, statSync } from "node:fs";
 import { extname, join } from "node:path";
 import { APP_VERSION } from "./app-version.js";
+import { availableUpdate } from "./update-check.js";
 
 // 이 모듈을 처음 불러온 시각 = 앱 프로세스가 시작된 시각.
 const STARTED_AT = Date.now();
@@ -36,5 +37,6 @@ export function appStatus(rootDir, { now = Date.now() } = {}) {
     uptimeSeconds: Math.max(0, Math.floor((now - STARTED_AT) / 1000)),
     version: APP_VERSION,
     codeChanged: latestSourceChange(rootDir) > STARTED_AT,
+    newVersion: availableUpdate()?.version ?? null,
   };
 }
