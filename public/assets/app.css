@@ -46,7 +46,6 @@ h3 { font-size:var(--fs-meta); font-weight:600; color:var(--muted); }
 .top h1 { margin:0; min-width:0; }
 .top-right { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:var(--s1); align-items:center; }
 .status { flex:0 0 100%; order:3; margin:0; display:flex; flex-wrap:wrap; align-items:center; column-gap:var(--s2); row-gap:0; font-size:var(--fs-meta); color:var(--muted); }
-.status > span { white-space:nowrap; }
 /* 긴 항목(대화 제목 등)은 한 덩어리를 유지하되 칸보다 길면 그 안에서 줄바꿈한다. */
 .nw { display:inline-block; max-width:100%; vertical-align:top; }
 @media (max-width: 640px) {
@@ -87,7 +86,7 @@ main > * + * { margin-top:var(--s3); }
 .substeps .done { color:var(--good); } .substeps .current { color:var(--text); font-weight:600; }
 
 /* ---- 작업 영역: 소제목 → 도입문 → 내용. 블록 사이는 항상 --s2, 소제목(h3)만 --s3 ---- */
-.panel > * + *, .panel > div > * + * { margin-top:var(--s2); }
+.panel > * + *, .panel > div > * + *, .stack > * + * { margin-top:var(--s2); }
 /* 가로로 늘어놓는 묶음(칩·버튼 줄)의 항목에는 위쪽 간격을 주지 않는다 */
 .panel .chips > *, .panel .row > * { margin-top:0; }
 .panel > h3, .panel > div > h3 { margin-top:var(--s3); color:var(--text); font-size:var(--fs-body); font-weight:700; }
@@ -96,7 +95,7 @@ main > * + * { margin-top:var(--s3); }
 /* 가로로 늘어놓는 묶음: 버튼 줄·칩·쪽 이동·일괄 동작 */
 .row, .chips, .pager, .bulk { display:flex; gap:var(--s1); flex-wrap:wrap; align-items:center; }
 .pager, .bulk { padding:var(--s1) 0; }
-.chip { width:fit-content; background:var(--surface2); border-radius:999px; padding:2px 12px; font-size:var(--fs-meta); white-space:nowrap; line-height:1.6; }
+.chip { width:fit-content; max-width:100%; background:var(--surface2); border-radius:16px; padding:2px 12px; font-size:var(--fs-meta); line-height:1.6; }
 .chip.warn { color:var(--warn); } .chip.bad { color:var(--danger); } .chip.good { color:var(--good); }
 
 /* ---- 알림(강조가 필요할 때만): 하나의 모양 ---- */
@@ -119,7 +118,8 @@ main > * + * { margin-top:var(--s3); }
 .seg button:first-child { border-left:0; }
 @media (max-width:600px) { .seg button { padding:6px 8px; } }
 .seg button.on { background:var(--accent); color:var(--accent-ink); font-weight:600; }
-select, input[type=text], textarea { background:var(--surface); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 10px; font:inherit; font-size:var(--fs-meta); max-width:100%; }
+select, input:is([type=text], [type=number]), textarea { background:var(--surface); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 10px; font:inherit; font-size:var(--fs-meta); max-width:100%; }
+input[type=number] { width:5.5em; }
 textarea { width:100%; }
 input.title-input { width:min(480px,100%); }
 input.invalid { border-color:var(--danger); }
@@ -184,9 +184,11 @@ details .body { padding:0 0 var(--s2); }
 .pill { white-space:nowrap; display:inline-flex; gap:var(--s1); align-items:center; padding:6px 12px; }
 .icon { width:34px; height:34px; font-size:var(--fs-meta); }
 .dot { width:9px; height:9px; border-radius:50%; background:var(--muted); display:inline-block; }
-.pill.ok .dot { background:var(--good); } .pill.warn .dot { background:var(--warn); } .pill.bad .dot { background:var(--danger); }
-.toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:var(--surface); border:1px solid var(--danger); color:var(--text); border-radius:var(--radius); padding:12px var(--s2); max-width:min(560px,calc(100% - 32px)); z-index:10; }
-.toast pre { white-space:pre-wrap; margin:var(--s1) 0 0; font-size:var(--fs-meta); color:var(--muted); }
+.pill.ok .dot, .dot.good { background:var(--good); } .pill.warn .dot { background:var(--warn); } .pill.bad .dot { background:var(--danger); }
+.toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:var(--surface); border:1px solid var(--line); box-shadow:0 4px 16px rgb(0 0 0 / .18); color:var(--text); border-radius:var(--radius); padding:12px var(--s2); max-width:min(560px,calc(100% - 32px)); z-index:10; }
+.toast.error { border-color:var(--danger); }
+.toast .row { margin-top:var(--s1); }
+.toast pre { max-height:40vh; overflow:auto; overflow-wrap:anywhere; white-space:pre-wrap; margin:var(--s1) 0 0; font-size:var(--fs-meta); color:var(--muted); }
 dialog { border:1px solid var(--line); border-radius:12px; background:var(--surface); color:var(--text); max-width:min(520px,calc(100% - 32px)); padding:22px; }
 dialog::backdrop { background:rgba(0,0,0,.55); }
 dialog form > * + * { margin-top:var(--s2); }

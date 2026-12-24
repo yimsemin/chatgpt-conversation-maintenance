@@ -2,7 +2,7 @@
 import { t } from "/assets/language.js";
 import { S } from "/assets/state.js";
 import { h } from "/assets/dom.js";
-import { fail, post } from "/assets/net.js";
+import { api, copyButton, fail, post } from "/assets/net.js";
 import { refreshSession } from "/assets/session-client.js";
 import { skippedCallout } from "/assets/panel-scan.js";
 
@@ -11,17 +11,19 @@ export function proposalPanel() {
   const run = S.session.run;
   const prompt = t("proposal.agentPrompt");
   const paste = h("textarea", { rows: "6", "aria-label": t("proposal.pasteJson"), placeholder: t("proposal.pasteJson") });
-  const copy = h("button", { class: "btn", type: "button", onclick: async () => {
-    await navigator.clipboard.writeText(prompt);
-    copy.textContent = t("proposal.copied");
-  } }, t("proposal.copy.prompt"));
+  const copy = copyButton(prompt, t("proposal.copy.prompt"), "btn");
+  // 앱 폴더를 열 수 없는 AI에게 줄 요청문. 대화 발췌까지 들어 있어 길다.
+  const copyStandalone = copyButton(async () => (await api("/maintenance/proposal")).claudePrompt || prompt, t("proposal.copyStandalone"));
   const load = h("button", { class: "btn ghost", type: "button", onclick: async () => {
+    if (!paste.value.trim()) { paste.focus(); return; }
     try { await post("/maintenance/proposal", { proposalJson: paste.value }); await refreshSession(); } catch (e) { fail(e); }
   } }, t("proposal.loadProposal"));
   const titles = h("input", { type: "checkbox" });
   const existing = h("input", { type: "checkbox" });
   const noTrash = h("input", { type: "checkbox" });
   const minimal = h("input", { type: "checkbox" });
+  // 이번 수집이 아는 프로젝트가 하나도 없으면 "기존 프로젝트로만"은 프로젝트를 아예 제안하지 말라는 뜻이 된다.
+  const noProjects = h("p", { class: "small down", text: t("proposal.noKnownProjects") });
   const saving = h("span", { class: "small muted", role: "status" });
   let saved = run.proposalOptions;
   const display = () => {
@@ -31,6 +33,7 @@ export function proposalPanel() {
     minimal.checked = saved?.minimalReply ?? true;
     titles.disabled = minimal.disabled = copy.disabled = load.disabled = false;
     existing.disabled = noTrash.disabled = titles.checked;
+    noProjects.hidden = !(run.knownProjects === 0 && existing.checked && !titles.checked);
     saving.textContent = "";
   };
   const save = async () => {
@@ -47,7 +50,7 @@ export function proposalPanel() {
   return h("div", {},
     h("div", { role: "group", "aria-label": t("proposal.options") },
       h("label", { class: "check" }, titles, t("proposal.titlesOnly")),
-      h("label", { class: "check" }, existing, t("proposal.existingProjectsOnly")),
+      h("label", { class: "check" }, existing, t("proposal.existingProjectsOnly")), noProjects,
       h("label", { class: "check" }, noTrash, t("proposal.noTrashSuggestions")),
       h("label", { class: "check" }, minimal, t("proposal.minimalReply")),
       saving),
@@ -57,5 +60,6 @@ export function proposalPanel() {
     h("div", { class: "callout", text: prompt }),
     h("div", { class: "row" }, copy),
     h("details", {}, h("summary", { text: t("proposal.pasteManually") }),
-      h("div", { class: "body" }, paste, h("div", { class: "row" }, load))));
+      h("div", { class: "body stack" }, h("p", { class: "small", text: t("proposal.standaloneHelp") }), h("div", { class: "row" }, copyStandalone),
+        paste, h("div", { class: "row" }, load))));
 }

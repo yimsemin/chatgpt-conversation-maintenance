@@ -155,6 +155,16 @@ test("a conversation whose remote title changed is not written and the rest are 
     assert.equal(api.state.patches.length, 0);
     assert.deepEqual(result.results.map((r) => [r.ok, r.skipped === true]), [[false, false], [false, true]]);
     assert.equal(JSON.parse(readFileSync(result.receiptFile, "utf8")).status, "failed");
+
+    // 2026-12-24: 응답 없이 끝났지만 실제로는 반영된 제목 변경을 이어서 적용하면 제목 불일치로 멈췄다. 다시 쓰지 않고 끝난 일로 인정한다.
+    const newTitle = "파일 전송 — 속도 개선";
+    const rename = { ...manifest, actions: [{ ...manifest.actions[0], decision: "keep", newTitle }] };
+    const done = applyApi({ title: newTitle });
+    const resumed = await runManagementWorkflow({ manifest: rename, accountId: ACCOUNT_ID,
+      confirmation: managementConfirmation(validateManagementManifest(rename)), reviewedConversationIds: [ID], api: done });
+    assert.equal(resumed.ok, true, resumed.error);
+    assert.equal(done.state.patches.length, 0);
+    assert.equal(resumed.results[0].mutations[0].title, newTitle);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

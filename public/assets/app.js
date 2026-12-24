@@ -3,7 +3,7 @@ import { errorExplanation, eventText, progressLabel, t } from "/assets/language.
 import { startRelay } from "/assets/relay-client.js";
 import { S, STEPS, hooks } from "/assets/state.js";
 import { $, ask, dotted, duration, fill, h, meta, when } from "/assets/dom.js";
-import { api, fail, post, toast } from "/assets/net.js";
+import { api, copyButton, fail, notify, post } from "/assets/net.js";
 import { currentStep, refreshSession, schedulePoll } from "/assets/session-client.js";
 import { applyStages, logLines, progressBlock, scanStages } from "/assets/progress.js";
 import { applyReadyPanel, loadScope, scanPanel, scopeLabel, startScan } from "/assets/panel-scan.js";
@@ -70,10 +70,23 @@ function render() {
   renderNow();
   renderSteps();
   const step = currentStep();
-  const key = `${step}:${Boolean(s?.relay?.connected)}:${s?.run?.id || ""}:${s?.run?.hasProposal}:${s?.job?.id || ""}:${s?.report?.finishedAt || ""}:${s?.knownProjects?.updatedAt || ""}`;
+  // 연결 여부로 내용이 달라지는 화면만 연결이 바뀔 때 다시 만든다. 나머지는 고르거나 적던 내용이 사라지지 않게 버튼만 맞춘다.
+  const connected = Boolean(s?.relay?.connected);
+  const key = `${step}:${step === "scan" || step === "apply" ? connected : ""}:${s?.run?.id || ""}:${s?.run?.hasProposal}:${s?.job?.id || ""}:${s?.report?.finishedAt || ""}:${s?.knownProjects?.updatedAt || ""}`;
   if (key !== S.panelKey) { S.panelKey = key; S.live = []; buildPanel(step); }
   for (const update of S.live) update();
+  for (const button of $("panel").querySelectorAll("[data-needs-relay]")) button.disabled = !connected;
+  showStepTop(`${step}:${Boolean(s?.job && !s.job.done)}`);
   renderRecent();
+}
+
+// 단계가 바뀌면 새 화면의 제목부터 보이게 한다(긴 검토 목록 끝에서 적용을 시작하면 진행 상황이 화면 위로 벗어나 있다).
+// 아래쪽 탭을 펼쳐 읽는 중이면 그대로 둔다.
+let shownStep = null;
+function showStepTop(current) {
+  const changed = shownStep !== null && shownStep !== current;
+  shownStep = current;
+  if (changed && !document.querySelector(".tab.on")) window.scrollTo(0, 0);
 }
 
 // 지금 돌고 있는 앱 프로세스를 항상 보여 준다: 무엇이 돌고 있는지, 어떻게 끄는지, 시작한 뒤 코드가 바뀌었는지.
@@ -86,7 +99,7 @@ function renderAppInfo(app = S.session?.app) {
   // 항목마다 한 덩어리로 묶어 줄이 바뀔 때 항목 사이에서만 끊는다. 끄는 방법은 도움말 탭에 있다.
   const parts = [t("app.running"), t("app.processPid", { pid: app.pid }), t("app.startedAgo", { elapsed: since })];
   if (app.codeChanged) parts.push(t("app.codeChangedRestart"));
-  fill(box, h("i", { class: "dot" }), ...parts.map((text) => h("span", { text })));
+  fill(box, h("i", { class: "dot good" }), ...parts.map((text) => h("span", { text })));
   box.title = t("app.keepsRunningHint");
 }
 
@@ -97,17 +110,20 @@ function renderFailure() {
   if (!show) { box.hidden = true; return; }
   const explain = errorExplanation(last.error) || { title: last.error?.message || t("app.jobFailed"), action: "" };
   const message = last.error?.message || "";
-  const interruptedScan = last.kind === "scan" && last.interrupted;
+  const interruptedScan = last.kind === "scan" && !last.task && last.interrupted;
   const title = interruptedScan ? t("error.interrupted.title") : explain.title;
   const action = interruptedScan ? t("app.interruptedCollectionAction") : explain.action;
   // 제목과 원문이 같으면 한 번만 복사한다.
-  const copyText = [title, message && message !== title ? message : "", t("app.job", { kind: last.kind, when: last.startedAt || "" })].filter(Boolean).join("\n");
-  fill(box, h("strong", { text: title }), h("p", { class: "small", text: action }),
+  const copyText = [title, message && message !== title ? message : "", t("app.job", { kind: jobName(last), when: last.startedAt || "" })].filter(Boolean).join("\n");
+  // 사용자가 직접 멈춘 것은 오류가 아니다.
+  const stopped = explain.titleContent?.key === "error.cancelled.title";
+  box.classList.toggle("bad", !stopped);
+  fill(box, h("strong", { text: title }), action ? h("p", { class: "small", text: action }) : null,
     h("div", { class: "row" },
       interruptedScan && currentStep() !== "scan" ? restartButton("app.openCollectionScope") : null,
-      explain.recovery === "rescan" ? h("button", { class: "btn", type: "button", disabled: !S.session.relay?.connected, onclick: async () => { S.dismissed.add(last.id); S.forceStep = null; S.view = null; if (S.session.run?.scope) { S.scope = { ...S.scope, ...S.session.run.scope }; } await startScan(); } }, t("app.collectSameScope")) : null,
-      h("button", { class: "btn ghost", type: "button", onclick: (e) => { navigator.clipboard.writeText(copyText); e.target.textContent = t("app.copied"); } }, t("app.copy.error")),
-      h("button", { class: "btn ghost", type: "button", onclick: () => { S.dismissed.add(last.id); render(); } }, t("app.close"))));
+      explain.recovery === "rescan" && !last.task ? h("button", { class: "btn", type: "button", disabled: !S.session.relay?.connected, onclick: async () => { S.dismissed.add(last.id); S.forceStep = null; S.view = null; if (S.session.run?.scope) { S.scope = { ...S.scope, ...S.session.run.scope }; } await startScan(); } }, t("app.collectSameScope")) : null,
+      stopped ? null : copyButton(copyText, t("app.copy.error")),
+      h("button", { class: "btn ghost", type: "button", onclick: () => { S.dismissed.add(last.id); S.panelKey = ""; render(); } }, t("app.close"))));
   box.hidden = false;
 }
 
@@ -127,17 +143,30 @@ function restartButton(label = "app.chooseOtherScope") {
   return h("button", { class: "btn ghost", type: "button", onclick: () => { S.forceStep = "scan"; S.view = null; S.panelKey = ""; render(); } }, t(label));
 }
 
+// 작업의 이름: 적용 · 수집 · 프로젝트 목록 읽기 · 삭제후보 다시 확인.
+const jobName = (job) => t(job.kind === "apply" ? "app.apply" : job.task === "projects" ? "scan.loadProjectList" : job.task === "trash" ? "app.taskTrash" : "app.collect");
+
+let shownNow = "";
+// 내용이 그대로면 다시 그리지 않는다(화면 낭독기가 폴링마다 같은 말을 되풀이하지 않게).
+function showNow(headline, sub, action = null) {
+  const key = JSON.stringify([headline, sub, action?.textContent]);
+  if (key === shownNow && $("now").firstChild) return;
+  shownNow = key;
+  fill($("now"), h("div", {}, h("p", { class: "headline" }, ...dotted(headline)), h("p", { class: "sub" }, ...dotted(sub))), action);
+}
+
 function renderNow() {
   const s = S.session; const step = currentStep(); const job = s?.job;
   if (!s) {
     const reachable = Boolean(S.sessionError?.detail);
-    fill($("now"), h("div", {}, h("p", { class: "headline", text: reachable ? t("app.serverError") : t("app.serverUnreachable") }),
-      h("p", { class: "sub", text: reachable ? (errorExplanation(S.sessionError.detail)?.title || S.sessionError.message) : t("app.runNpmApp") })));
+    showNow(reachable ? t("app.serverError") : t("app.serverUnreachable"),
+      reachable ? (errorExplanation(S.sessionError.detail)?.title || S.sessionError.message) : t("net.runNpmApp"));
     return;
   }
   let headline = t("app.collecting"); let sub = ""; let action = null;
   if (job && !job.done) {
-    headline = job.kind === "apply" ? t("app.applying.changes") : t("app.collectingTitle");
+    headline = job.kind === "apply" ? t("app.applying.changes")
+      : t(job.task === "projects" ? "app.readingProjects" : job.task === "trash" ? "app.readingTrash" : "app.collectingTitle");
     sub = job.progress ? `${progressLabel(job.progress)}${job.progress.etaSeconds ? t("app.about.remaining", { remaining: duration(job.progress.etaSeconds) }) : ""}` : t("app.please.wait");
   } else if (step === "trash") {
     headline = t("app.reviewTrash"); sub = t("app.trashDeleteOrRestore", { project: s.trash?.project || "?" });
@@ -146,6 +175,7 @@ function renderNow() {
     const allClear = s.run?.phase === "complete" && s.run.candidates === 0 && !s.run.hasReport;
     headline = allClear ? t("app.nothingToClean") : t("app.chooseScope");
     sub = s.run ? t("app.last.collection", { when: when(s.run.updatedAt) }) : t("app.noCollectionHistory");
+    if (s.report) action = h("button", { class: "btn ghost", type: "button", onclick: () => { S.forceStep = "result"; S.panelKey = ""; render(); } }, t("app.lastResult"));
   } else if (step === "proposal") {
     headline = t("app.needsClassification", { count: s.run?.candidates ?? "?" }); sub = t("app.collectedAskAgent", { scope: scopeLabel(s.run?.scope), when: when(s.run?.updatedAt) });
     action = restartButton();
@@ -153,13 +183,13 @@ function renderNow() {
     headline = t("app.reviewProposal"); sub = t("app.candidates.collected", { scope: scopeLabel(s.run?.scope), count: s.run?.candidates ?? "?", when: when(s.run?.updatedAt) });
     action = restartButton();
   } else if (step === "apply") {
-    headline = t("scan.readyToApply");
+    headline = t(s.run?.applyStarted ? "app.applyUnfinished" : "scan.readyToApply");
     action = restartButton();
   } else if (step === "result") {
-    headline = s.report?.headline || t("app.cleanupComplete"); sub = t("app.finished", { when: when(s.report?.finishedAt) });
+    headline = s.report?.headline || t("app.cleanupComplete"); sub = t("result.finished", { scope: scopeLabel(s.run?.scope), when: when(s.report?.finishedAt) });
     action = h("button", { class: "btn ghost", type: "button", onclick: () => { S.forceStep = "scan"; S.panelKey = ""; render(); } }, t("app.startNewCleanup"));
   }
-  fill($("now"), h("div", {}, h("p", { class: "headline" }, ...dotted(headline)), h("p", { class: "sub" }, ...dotted(sub))), action);
+  showNow(headline, sub, action);
 }
 
 function renderSteps(step = currentStep()) {
@@ -174,9 +204,9 @@ function renderSteps(step = currentStep()) {
 function buildPanel(step) {
   const panel = $("panel"); fill(panel);
   const s = S.session;
-  if (!s) { panel.append(h("p", { class: "muted", text: t("app.connectingServer") })); return; }
+  if (!s) { if (!S.sessionError) panel.append(h("p", { class: "muted", text: t("app.connectingServer") })); return; }
   if (s.job && !s.job.done) {
-    fill(panel, s.job.kind === "apply" ? applyStages() : s.job.kind === "scan" ? scanStages() : null, progressBlock(s.job.kind));
+    fill(panel, s.job.kind === "apply" ? applyStages() : s.job.kind === "scan" && !s.job.task ? scanStages() : null, progressBlock(s.job.kind));
     return;
   }
   if (step === "scan") panel.append(scanPanel());
@@ -198,7 +228,7 @@ const openLogs = new Map(); // 펼친 작업 id → 불러온 전체 기록(화�
 function renderRecent() {
   const jobs = S.session?.recentJobs || [];
   fill($("recent"), ...(jobs.length ? jobs.map((j) => h("div", { class: "job" },
-    h("strong", { text: `${j.kind === "apply" ? t("app.apply") : t("app.collect")} · ${when(j.startedAt)} · ${!j.done ? t("app.in.progress") : j.ok ? t("app.succeeded") : j.interrupted ? t("app.interrupted") : t("app.failed")}` }),
+    h("strong", { text: `${jobName(j)} · ${when(j.startedAt)} · ${!j.done ? t("app.in.progress") : j.ok ? t("app.succeeded") : j.interrupted ? t("app.interrupted") : t("app.failed")}` }),
     j.error ? h("div", { class: "muted", text: errorExplanation(j.error)?.title || j.error.message }) : h("div", { class: "muted", text: eventText(j.events.at(-1)) }),
     h("button", { class: "btn link", type: "button", onclick: async () => {
       if (openLogs.has(j.id)) openLogs.delete(j.id);
@@ -228,26 +258,29 @@ async function boot() {
     const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
     document.documentElement.dataset.theme = next; try { localStorage.setItem("maintenance_theme", next); } catch {}
   });
-  $("relay-pill").addEventListener("click", () => { const hint = S.session?.relay?.hint; if (hint) toast(S.session.relay.label, hint); });
+  $("relay-pill").addEventListener("click", () => { const hint = S.session?.relay?.hint; notify($("relay-label").textContent, hint || $("relay-pill").title); });
   renderGuide();
   // 아래쪽 탭: 사용 안내 / 최근 작업 / 고급. 같은 탭을 다시 누르면 접힌다.
   for (const tab of document.querySelectorAll(".tab")) {
     tab.addEventListener("click", () => {
       const open = !tab.classList.contains("on");
-      for (const other of document.querySelectorAll(".tab")) other.classList.toggle("on", open && other === tab);
+      for (const other of document.querySelectorAll(".tab")) {
+        other.classList.toggle("on", open && other === tab);
+        other.setAttribute("aria-selected", String(open && other === tab));
+      }
       for (const panel of document.querySelectorAll(".tabpanel")) panel.hidden = !(open && panel.id === `tab-${tab.dataset.tab}`);
     });
   }
   $("recent-clear").addEventListener("click", async () => {
     if (!await ask({ title: t("app.clearRecentConfirm"), lines: [t("app.recentClearNote")], ok: t("app.clear") })) return;
-    try { const r = await post("/maintenance/jobs/clear"); toast(t("app.recentCleared"), t("app.records.removed", { count: r.removed })); await refreshSession(); } catch (e) { fail(e); }
+    try { const r = await post("/maintenance/jobs/clear"); notify(t("app.recentCleared"), t("app.records.removed", { count: r.removed })); await refreshSession(); } catch (e) { fail(e); }
   });
   $("app-stop").addEventListener("click", async () => {
     if (!await ask({ title: t("app.stopConfirm"), lines: [t("app.pageStopped")], ok: t("app.stop.app") })) return;
     try {
       await post("/app/shutdown");
       fill(document.body, h("main", {}, h("h1", { text: t("app.stoppedTitle") }), h("p", { text: t("app.stoppedHint") })));
-    } catch (e) { toast(t("app.stopFailed"), String(e?.message || e)); }
+    } catch (e) { fail(e); }
   });
   const config = await api("/config").catch(() => ({}));
   loadScope();

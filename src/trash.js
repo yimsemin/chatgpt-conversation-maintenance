@@ -40,6 +40,16 @@ export function addTrashed(dataDir, { project, items, now = () => new Date() }) 
   return next;
 }
 
+// ChatGPT에서 다시 읽은 지금 상태(id -> 제목)에 목록을 맞춘다: 없어진 대화는 빼고, 직접 바꾼 제목은 따라간다.
+export function refreshTrashed(dataDir, titles) {
+  const current = readTrash(dataDir);
+  const items = current.items.filter((item) => titles.has(item.conversationId))
+    .map((item) => ({ ...item, title: titles.get(item.conversationId) || item.title }));
+  const next = { ...current, items };
+  write(dataDir, next);
+  return next;
+}
+
 export function removeTrashed(dataDir, ids) {
   const drop = new Set(ids);
   const current = readTrash(dataDir);

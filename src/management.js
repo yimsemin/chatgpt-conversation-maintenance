@@ -141,7 +141,9 @@ export function prepareManagementWorkflow(rawManifest) {
 function remoteConversation(data, action) {
   const remoteId = data?.conversation_id || data?.id;
   assert(remoteId === action.conversationId, `Remote conversation ID does not match ${action.conversationId}`, KIND.staleTitle);
-  assert(data?.title === action.expectedTitle, `Remote title does not match ${action.conversationId}`, KIND.staleTitle);
+  // 앞선 시도가 응답 없이 끝났지만 제목은 바뀐 경우가 있다. 이미 승인한 제목이면 어긋난 것이 아니라 끝난 일이다.
+  assert(data?.title === action.expectedTitle || (action.newTitle && data?.title === action.newTitle),
+    `Remote title does not match ${action.conversationId}`, KIND.staleTitle);
   return {
     title: data.title,
     isArchived: data.is_archived === true,
@@ -238,10 +240,10 @@ export async function runManagementWorkflow({ manifest: rawManifest, accountId, 
     receipt.currentActions = [{ conversationId: action.conversationId, decision: action.decision, startedAt: result.startedAt }];
     writeJsonAtomic(receiptFile, receipt);
     try {
-      await readRemote(api, action);
+      const remote = await readRemote(api, action);
 
       if (action.newTitle) {
-        await api.patchConversation(action.conversationId, { title: action.newTitle });
+        if (remote.title !== action.newTitle) await api.patchConversation(action.conversationId, { title: action.newTitle });
         const rename = { type: "rename", title: action.newTitle };
         result.mutations.push(rename);
         rename.updateTime = await verifyRename(api, action);

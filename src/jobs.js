@@ -50,7 +50,7 @@ export function createJobLog(dir) {
     open(job) {
       const source = job.kind.startsWith("codex-") ? "_codex" : "";
       job.logFile = join(dir, `${new Date(job.createdAt).toISOString().replace(/[:.]/g, "-")}${source}_${job.id.slice(0, 8)}.jsonl`);
-      write(job.logFile, { type: "start", id: job.id, kind: job.kind, workspace: job.workspace, pid: process.pid, at: new Date(job.createdAt).toISOString() });
+      write(job.logFile, { type: "start", id: job.id, kind: job.kind, ...(job.task ? { task: job.task } : {}), workspace: job.workspace, pid: process.pid, at: new Date(job.createdAt).toISOString() });
     },
     event(job, entry) {
       if (!job.logFile) return;
@@ -75,7 +75,7 @@ export function createJobLog(dir) {
         const last = JSON.parse(lines.at(-1) || "{}");
         if (last.type === "end") continue;
         if (Number.isInteger(start.pid) && start.pid !== process.pid && pidAlive(start.pid)) continue;
-        const kind = start.kind === "apply" || start.kind === "scan" ? start.kind : "other";
+        const kind = !start.task && (start.kind === "apply" || start.kind === "scan") ? start.kind : "other";
         const titleContent = message(`log.interrupted.${kind}`);
         write(file, { type: "end", at: new Date().toISOString(), ok: false, interrupted: true,
           error: { code: "INTERRUPTED", message: messageText(fallbackLocale, titleContent), explain: { titleContent } } });
@@ -116,7 +116,7 @@ export function createJobLog(dir) {
         const end = lines.findLast((line) => line.type === "end") || null;
         const events = lines.filter((line) => line.type === "event" && line.stage !== "request");
         return {
-          id: start.id || null, kind: start.kind || null, startedAt: start.at || null,
+          id: start.id || null, kind: start.kind || null, task: start.task || null, startedAt: start.at || null,
           finishedAt: end?.at || null, done: Boolean(end), ok: end ? end.ok === true : null,
           interrupted: end?.interrupted === true, error: end?.error || null,
           events: events.slice(-tail).map(publicEvent),

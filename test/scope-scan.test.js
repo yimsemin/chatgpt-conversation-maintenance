@@ -178,6 +178,10 @@ test("skipFailed skips a conversation that keeps failing after four tries and re
     assert.deepEqual(skippedEvents, [ID3]);
     assert.equal(result.inventory.counts.candidates, 2, "the skipped conversation is not a candidate");
     assert.deepEqual(result.inventory.warnings, [], "skipping does not make the inventory unusable");
+
+    // 2026-12-24: 요청 제한(429)이 이어지는 동안 멀쩡한 대화까지 건너뛰었다. 계정 전체의 실패는 건너뛰지 않고 멈춰 이어받는다.
+    fake.getConversation = async (id) => id === ID3 ? { ok: false, status: 429 } : body(id);
+    await assert.rejects(() => scanMaintenanceRun({ runDir: join(root, "limited"), api: fake, scope: { kind: "unassigned" }, skipFailed: true, now: () => NOW }), /HTTP 429/);
   });
 });
 
@@ -202,13 +206,16 @@ test("skipStandardTitles skips standard titles and unchanged titles kept in earl
     const older = join(root, "runs", "older");
     const broken = join(root, "runs", "broken");
     for (const dir of [prior, older, broken]) mkdirSync(dir, { recursive: true });
-    writeFileSync(join(prior, "reviewed-decisions.json"), JSON.stringify({ decisions: [
-      { conversationId: ID1, decision: "keep", newTitle: items[0].title, keepTitle: true },
+    // 결정에는 keepTitle 만 적히고 제목은 같은 실행의 인벤토리에 있다. 2026-12-24: 결정에서 제목을 찾다가 이 옵션이 동작하지 않았다.
+    const record = (dir, decisions, conversations) => {
+      writeFileSync(join(dir, "reviewed-decisions.json"), JSON.stringify({ decisions }));
+      writeFileSync(join(dir, "inventory.json"), JSON.stringify({ conversations }));
+    };
+    record(prior, [
+      { conversationId: ID1, decision: "keep", keepTitle: true },
       { conversationId: ID2, decision: "keep", newTitle: "바꾼 제목 — 결과" },
-    ] }));
-    writeFileSync(join(older, "reviewed-decisions.json"), JSON.stringify({ decisions: [
-      { conversationId: ID4, decision: "keep", newTitle: "예전 제목", keepTitle: true },
-    ] }));
+    ], [{ conversationId: ID1, title: items[0].title }, { conversationId: ID2, title: "바꾸기 전" }]);
+    record(older, [{ conversationId: ID4, decision: "keep", keepTitle: true }], [{ conversationId: ID4, title: "예전 제목" }]);
     writeFileSync(join(broken, "reviewed-decisions.json"), "{ 깨짐");
     const keptTitles = keptTitleMap(root);
     assert.deepEqual(keptTitles, new Map([[ID1, items[0].title], [ID4, "예전 제목"]]));

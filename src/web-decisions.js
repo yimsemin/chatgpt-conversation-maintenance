@@ -11,10 +11,10 @@ import { compileReviewedDecisions } from "./decision-compile.js";
 import { isNormalizedTitle } from "./title-rules.js";
 import { assertTrashProject, readTrash } from "./trash.js";
 import { readPointer, runId, writePointer } from "./web-common.js";
+import { readKnownProjects } from "./known-projects.js";
 import { readJson, writeJsonAtomic } from "./fs-json.js";
-import { proposalData } from "./web-views.js";
+import { checkedProposal, proposalData } from "./web-views.js";
 import { validateProposalOptions } from "./proposal-options.js";
-import { validateClassificationProposals } from "./proposal-validation.js";
 
 // 화면에서 직접 만든 후보별 결정을 reviewed-decisions.json 형식으로 검증·변환한다.
 // 규칙은 decision-compile.js compileReviewedDecisions / finalize.js finalizeMaintenanceRun과 같다.
@@ -142,11 +142,13 @@ export function prepareTrashFollowUp(workspace, dataDir, inputs) {
   });
   const scope = { kind: "project", projectNames: [trash.project] };
   const catalogPath = runFiles(runDir).catalog;
-  const projects = [{ projectName: trash.project, conversationCount: null, sampleTitles: [] }];
+  // 아는 프로젝트를 함께 적어 두어야 복원할 곳이 결과에서 "새 프로젝트"로 잘못 세어지지 않는다.
+  const known = readKnownProjects(dataDir).projects.map((project) => project.name);
+  const projects = [...new Set([trash.project, ...known])].map((projectName) => ({ projectName, conversationCount: null, sampleTitles: [] }));
   writeJsonAtomic(catalogPath, {
     version: 1, kind: "conversation-maintenance-catalog", generatedAt: new Date().toISOString(),
     scope: { activeConversations: true, archivedConversations: false, projectDiscovery: "owned_only", complete: false, collected: scope },
-    counts: { conversations: conversations.length, active: conversations.length, archived: 0, unassigned: 0, projects: 1 },
+    counts: { conversations: conversations.length, active: conversations.length, archived: 0, unassigned: 0, projects: projects.length },
     projects,
     conversations: conversations.map((item) => ({ conversationId: item.conversationId, title: item.title, createTime: item.createTime ?? null,
       updateTime: item.updateTime ?? null, isArchived: false, projectName: trash.project })),
@@ -197,7 +199,7 @@ export function savePastedProposal(workspace, dataDir, proposalJson) {
   assert(parsed && typeof parsed === "object" && !Array.isArray(parsed),
     message("error.invalidProposal"));
   const proposalPath = pointer.proposalPath || runFiles(pointer.runDir).proposal;
-  validateClassificationProposals(pointer.inventoryPath, proposalPath, { pastedProposal: parsed });
+  checkedProposal(pointer.inventoryPath, proposalPath, { pastedProposal: parsed });
   writeJsonAtomic(proposalPath, parsed);
   return proposalData(workspace, dataDir);
 }

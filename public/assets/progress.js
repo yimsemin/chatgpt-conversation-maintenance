@@ -68,10 +68,11 @@ const APPLY_STAGES = [["apply", t("progress.stepApply")], ["routing", t("progres
 export function applyStages() {
   const list = h("p", { class: "substeps" });
   S.live.push(() => {
+    const titlesOnly = !S.session?.job?.deletes;
     const events = S.session?.job?.events || [];
     const stages = events.map((e) => e.stage);
     const idx = Math.max(-1, ...APPLY_STAGES.map(([id], i) => stages.lastIndexOf(id) >= 0 ? i : -1));
-    fill(list, ...APPLY_STAGES.map(([, label], i) => h("span", { class: i < idx ? "done" : i === idx ? "current" : "" }, label)));
+    fill(list, ...APPLY_STAGES.map(([id, label], i) => h("span", { class: i < idx ? "done" : i === idx ? "current" : "" }, id === "apply" && titlesOnly ? t("progress.renamed") : label)));
   });
   return list;
 }

@@ -16,7 +16,7 @@ import { prepareProjectRouting, projectRoutingStatus, runProjectRouting, validat
 import { compileProjectRouting, compileReviewedDecisions } from "./decision-compile.js";
 import { writeClassificationReview } from "./classification-review.js";
 import { DEFAULT_PROPOSAL_OPTIONS } from "./proposal-options.js";
-import { addTrashed, assertTrashProject, readTrash, removeTrashed } from "./trash.js";
+import { addTrashed, assertTrashProject, readTrash, refreshTrashed, removeTrashed } from "./trash.js";
 import { collectScopedCatalog, listProjectsWithRecency } from "./catalog.js";
 import { readKnownProjects, rememberProjects, writeKnownProjects } from "./known-projects.js";
 import { buildResultReport, reportMarkdown, rowsFromDecisions } from "./summary.js";
@@ -71,7 +71,7 @@ function publishScan({ workspace, dataDir, job, runDir, scanResult, scope }) {
     inventoryPath,
     reviewPath: candidateCount > 0 ? reviewPath : null,
     proposalPath: runFiles(runDir).proposal,
-    result: { counts, warnings: scanResult.inventory.warnings || [], scope, ...(partial ? { partial } : {}), ...(skipped.length ? { skipped } : {}), ...(standardTitlesExcluded ? { standardTitlesExcluded } : {}) },
+    result: { counts, warnings: scanResult.inventory.warnings || [], scope, knownProjects: scanResult.inventory.projects.length, ...(partial ? { partial } : {}), ...(skipped.length ? { skipped } : {}), ...(standardTitlesExcluded ? { standardTitlesExcluded } : {}) },
   };
   if (candidateCount > 0) {
     jobEvent(job, "review", message("workflow.prepareReview"));
@@ -253,6 +253,7 @@ function compilePlans({ pointer, files, job }) {
 const actionVerb = (event) => (event.decision === "delete" ? "delete" : event.newTitle ? "rename" : "keep");
 function friendlyReason(reason, kind) {
   if (kind === KIND.staleTitle || kind === KIND.renameVerification) return message("workflow.staleTitle");
+  if (kind === KIND.remoteNotFound) return message("error.notFound.title");
   if (kind === KIND.rateLimited) return message("workflow.rateLimit");
   const text = String(reason || "").trim();
   if (!kind && /title does not match|Rename verification failed/i.test(text)) return message("workflow.staleTitle");
@@ -262,12 +263,13 @@ function friendlyReason(reason, kind) {
 
 // 제목 변경·삭제 배치를 적용한다(25건 단위, 영수증으로 이어받기).
 async function applyManagementPlans({ files, api, accountId, job }) {
+  const phase = job.deletes ? "apply-plan" : "apply-titles";
   const prepare = preparePlanSet(files.plans);
   if (!(prepare.summary?.remainingActions > 0)) return;
   const planTotal = prepare.summary.remainingActions;
-  jobEvent(job, "apply", message("workflow.apply", { count: planTotal }));
-  reportProgress(job, { phase: "apply-plan", index: 0, total: planTotal });
-  await untilDone(job, message("workflow.operation.apply"), async () => {
+  jobEvent(job, "apply", message(job.deletes ? "workflow.apply" : "workflow.applyTitles", { count: planTotal }));
+  reportProgress(job, { phase, index: 0, total: planTotal });
+  await untilDone(job, message(job.deletes ? "workflow.operation.apply" : "log.verb.rename"), async () => {
     const remaining = preparePlanSet(files.plans).summary;
     if (remaining.remainingActions === 0) return;
     const base = planTotal - remaining.remainingActions;
@@ -280,7 +282,7 @@ async function applyManagementPlans({ files, api, accountId, job }) {
           const kind = actionVerb(event);
           if (event.ok) jobItem(job, kind, { title: event.title, to: kind === "rename" ? event.newTitle : "" });
           else jobItem(job, kind, { ok: false, title: event.title, reason: friendlyReason(event.error, event.errorKind) });
-          reportProgress(job, { phase: "apply-plan", total: planTotal, index: Math.min(planTotal, base + done), item: job.currentItem });
+          reportProgress(job, { phase, total: planTotal, index: Math.min(planTotal, base + done), item: job.currentItem });
         }
         if (event.type === "batch-start" || event.type === "batch-finish") {
           jobEvent(job, "apply", event.type === "batch-start"
@@ -361,6 +363,7 @@ export async function applyWorkflow(workspace, dataDir, api, accountId, confirmD
   const pointer = readPointer(workspace, dataDir);
   const files = runFiles(pointer?.runDir || "");
   const { deletes, decisionCount } = checkApplyPreconditions({ workspace, dataDir, pointer, files, confirmDeletes });
+  job.deletes = deletes > 0;
   let lockHeld = false;
   try {
     jobEvent(job, "lock", message("workflow.lock"));
@@ -390,7 +393,8 @@ export async function applyWorkflow(workspace, dataDir, api, accountId, confirmD
   }
 }
 
-// 삭제후보 프로젝트 다시 확인(읽기 전용): 그 프로젝트의 지금 대화를 읽어, 사용자가 ChatGPT에서 직접 지우거나 옮긴 대화를 목록에서 뺀다.
+// 삭제후보 프로젝트 다시 확인(읽기 전용): 그 프로젝트의 지금 대화를 읽어, 사용자가 ChatGPT에서 직접 지우거나 옮긴 대화를 목록에서 빼고
+// 직접 바꾼 제목을 따라간다(옛 제목으로는 삭제·복원이 제목 불일치로 멈춘다).
 export async function trashSyncWorkflow(workspace, dataDir, api, job) {
   const trash = readTrash(dataDir);
   assert(trash.items.length && trash.project, message("error.emptyTrash"));
@@ -400,18 +404,17 @@ export async function trashSyncWorkflow(workspace, dataDir, api, job) {
     acquireLock({ dataDir });
     lockHeld = true;
     jobEvent(job, "scan", message("workflow.trashScan", { project: trash.project }));
-    let present = new Set();
+    let present = new Map();
     try {
       const catalog = await untilDone(job, message("workflow.operation.trash"), () => collectScopedCatalog(api, { kind: "project", projectNames: [trash.project] },
         () => new Date(), (info) => reportProgress(job, info)));
-      present = new Set(catalog.conversations.map((item) => item.conversationId));
+      present = new Map(catalog.conversations.map((item) => [item.conversationId, item.title]));
     } catch (error) {
       // 프로젝트 자체가 지워졌다면 그 안의 대화도 더 이상 그곳에 없다.
       if (error?.kind !== KIND.projectNotFound) throw error;
     }
-    const gone = trash.items.filter((item) => !present.has(item.conversationId)).map((item) => item.conversationId);
-    if (gone.length) removeTrashed(dataDir, gone);
-    const summary = { released: gone.length, remaining: trash.items.length - gone.length };
+    const remaining = refreshTrashed(dataDir, present).items.length;
+    const summary = { released: trash.items.length - remaining, remaining };
     jobEvent(job, "complete", message("workflow.trashSync", { total: trash.items.length, ...summary }));
     job.result = { trashSync: summary };
   } finally {

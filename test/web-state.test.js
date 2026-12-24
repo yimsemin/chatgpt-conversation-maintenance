@@ -31,7 +31,7 @@ test("job logs restore a finished job and close an interrupted one", async () =>
     assert.equal(byId["bbbbbbbb-2"].interrupted, true);
     assert.equal(byId["bbbbbbbb-2"].ok, false);
     assert.match(byId["bbbbbbbb-2"].error.message, /이어서/);
-    assert.match(byId["bbbbbbbb-2"].error.message, /적용 시작/);
+    assert.match(byId["bbbbbbbb-2"].error.message, /이어서 적용/);
     assert.equal(log.closeInterrupted(new Set()), 0);
     assert.equal(readdirSync(dir).length, 2);
 

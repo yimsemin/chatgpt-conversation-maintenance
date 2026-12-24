@@ -7,7 +7,7 @@ import { basename, join } from "node:path";
 import { lockStatus } from "./maintenance-lock.js";
 import { relayBroker } from "./remote-relay.js";
 import { buildClaudePrompt } from "./classification-review.js";
-import { message, translate, translator } from "./i18n.js";
+import { localizedError, message, translate, translator } from "./i18n.js";
 import { classificationCriteria } from "./classification-criteria.js";
 import { validateClassificationProposals } from "./proposal-validation.js";
 import { readTrash } from "./trash.js";
@@ -45,6 +45,7 @@ export function sessionData(workspace, dataDir, locale) {
     run = {
       id: basename(pointer.runDir), phase: pointer.phase || "unknown", updatedAt: pointer.updatedAt || null,
       candidates: pointer.result?.counts?.candidates ?? null,
+      knownProjects: pointer.result?.knownProjects ?? null,
       scope: pointer.result?.scope || null,
       skipped: pointer.result?.skipped || [],
       standardTitlesExcluded: pointer.result?.standardTitlesExcluded || 0,
@@ -76,7 +77,8 @@ export function sessionData(workspace, dataDir, locale) {
       return found ? { scope: found.scope, downloaded: found.downloaded, total: found.total } : null;
     })(),
     report,
-    step: deriveStep({ activeJobKind: activeJob?.kind || null, phase: run?.phase, hasProposal: run?.hasProposal,
+    // 프로젝트 목록 읽기·삭제후보 다시 확인은 정리 단계를 옮기지 않는다.
+    step: deriveStep({ activeJobKind: activeJob?.task ? null : activeJob?.kind || null, phase: run?.phase, hasProposal: run?.hasProposal,
       hasReport: run?.hasReport, hasRun: Boolean(run), hasReceipts, resultSuperseded }),
     job: activeJob,
     recentJobs: recent.slice(0, 3),
@@ -93,6 +95,15 @@ export function reportData(workspace, dataDir, locale) {
     headline: report.totals && report.changes ? summaryHeadline(report, locale) : report.headline } };
 }
 
+// 제안 검증. 형식 오류(영어 내부 문구)는 사용자가 알아볼 안내로 감싸고 원인은 그 안에 남긴다.
+export function checkedProposal(inventoryPath, proposalPath, options) {
+  try { return validateClassificationProposals(inventoryPath, proposalPath, options); }
+  catch (error) {
+    if (error.diagnostic) throw error;
+    throw localizedError(message("error.unusableProposal", { reason: error.message }));
+  }
+}
+
 export function proposalData(workspace, dataDir, locale) {
   const pointer = readPointer(workspace, dataDir);
   if (!pointer) return { ready: false, run: null };
@@ -105,7 +116,7 @@ export function proposalData(workspace, dataDir, locale) {
       claudePrompt: claudePrompt(pointer, locale),
     };
   }
-  const validation = validateClassificationProposals(pointer.inventoryPath, proposalPath);
+  const validation = checkedProposal(pointer.inventoryPath, proposalPath);
   const proposal = readJson(proposalPath, message("file.proposal"));
   const manualMoves = proposal.items.filter((item) => item.suggestedProjectAction === "manual-move").length;
   return {

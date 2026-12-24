@@ -23,12 +23,12 @@ const get = (path, handler) => ROUTES.set(`GET ${path}`, handler);
 const post = (path, handler) => ROUTES.set(`POST ${path}`, handler);
 
 // 릴레이 연결을 확인하고 작업을 만들어 백그라운드로 시작한다. 응답은 작업 ID 하나다.
-function startJob(ctx, { kind = "scan", stage = kind, requestDelayMs, run }) {
+function startJob(ctx, { kind = "scan", task = null, requestDelayMs, run }) {
   assert(relayBroker.status().connected, message("error.relayDown.title"));
-  const job = createJob(kind, ctx.workspace, ctx.dataDir);
+  const job = createJob(kind, ctx.workspace, ctx.dataDir, task);
   job.locale = ctx.locale;
   const api = relayApi(job, requestDelayMs);
-  startAsyncJob(job, stage, () => run(api, job));
+  startAsyncJob(job, kind, () => run(api, job));
   return { status: 202, value: { jobId: job.id } };
 }
 
@@ -87,13 +87,16 @@ post("/maintenance/scan", (ctx) => {
 // 끊긴 수집을 받아 둔 본문만으로 마무리한다. ChatGPT를 읽지 않으므로 릴레이 연결이 필요 없다.
 post("/maintenance/scan/partial", (ctx) => {
   const job = createJob("scan", ctx.workspace, ctx.dataDir);
+  job.locale = ctx.locale;
   startAsyncJob(job, "scan", () => partialScanWorkflow(ctx.workspace, ctx.dataDir, job));
   return { status: 202, value: { jobId: job.id } };
 });
 post("/maintenance/projects", (ctx) => startJob(ctx, {
+  task: "projects",
   run: (api, job) => projectListWorkflow(ctx.dataDir, api, job),
 }));
 post("/maintenance/trash/sync", (ctx) => startJob(ctx, {
+  task: "trash",
   run: (api, job) => trashSyncWorkflow(ctx.workspace, ctx.dataDir, api, job),
 }));
 post("/maintenance/apply", (ctx) => startJob(ctx, {
