@@ -14,13 +14,14 @@ const RULES = [
     key: "locked" },
   { kind: KIND.remoteAuth, test: /HTTP 40[13]|accessToken|session lookup|session has no access token/i,
     key: "auth" },
+  { kind: KIND.remoteNotFound, test: /HTTP 4(04|10)/i,
+    key: "notFound" },
   { kind: KIND.rateLimited, test: /HTTP 429|rate.?limit|429/i,
     key: "limited" },
   { kind: KIND.relayTimeout, test: /timed out|HTTP 599|page-timeout/i,
     key: "timeout" },
   { kind: KIND.relayReplaced, test: /Relay client was replaced|relay page disconnected/i,
-    key: "relayChanged",
-    recovery: "rescan" },
+    key: "relayChanged" },
   { kind: KIND.relayDown, test: /relay.*not connected|ChatGPT relay page/i,
     key: "relayDown" },
   { kind: KIND.remoteServer, test: /HTTP 5\d\d/i,
@@ -35,7 +36,8 @@ export function explainError(text, diagnostic, kind = null) {
     ? RULES.find(({ key }) => diagnostic.key === `error.${key}.title`)
     : kind ? RULES.find((item) => item.kind === kind) : RULES.find(({ test }) => test?.test(String(text || "")));
   const titleContent = diagnostic || message(rule ? `error.${rule.key}.title` : "error.generic.title");
-  const actionContent = message(rule ? `error.${rule.key}.action` : "error.generic.action");
+  // 앱이 직접 쓴 안내 문장은 그 자체가 할 일을 알려 준다. 뜻을 모르는 오류만 에이전트에게 알려 달라고 한다.
+  const actionContent = rule ? message(`error.${rule.key}.action`) : diagnostic ? null : message("error.generic.action");
   return {
     title: rule || diagnostic ? messageText(fallbackLocale, titleContent) : String(text || "").split("\n")[0].slice(0, 160) || messageText(fallbackLocale, titleContent),
     action: messageText(fallbackLocale, actionContent),

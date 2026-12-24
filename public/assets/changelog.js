@@ -1,7 +1,7 @@
 // 업데이트 내역: 버전 버튼을 누르면 CHANGELOG.md 의 내용을 대화 상자로 보여 준다.
 import { t } from "/assets/language.js";
 import { $, fill, h } from "/assets/dom.js";
-import { api, fail } from "/assets/net.js";
+import { api, copyButton, fail } from "/assets/net.js";
 
 const heading = (section) => section.version === "Unreleased" ? t("changelog.unreleased") : `v${section.version} · ${section.date}`;
 
@@ -26,15 +26,11 @@ function initUpdate() {
       if (!update) return;
       $("update-title").textContent = t("update.available", { version: update.version });
       $("update-prompt").textContent = t("prompt.update", { version: update.version });
-      $("update-copy").textContent = t("update.copyPrompt");
       fill($("update-body"), ...update.sections.flatMap(renderSection));
       $("update-dialog").showModal();
     } catch (error) { fail(error); }
   });
-  $("update-copy").addEventListener("click", async () => {
-    await navigator.clipboard.writeText($("update-prompt").textContent);
-    $("update-copy").textContent = t("update.copied");
-  });
+  $("update-copy").replaceWith(copyButton(() => $("update-prompt").textContent, t("update.copyPrompt"), "btn"));
 }
 
 export function initChangelog() {

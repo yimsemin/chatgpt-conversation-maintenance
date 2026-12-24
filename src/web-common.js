@@ -11,7 +11,7 @@ import { resolveDataDir, runsDir } from "./data-dir.js";
 import { CONFIG } from "./config.js";
 import { KIND } from "./error-kinds.js";
 import { explainError } from "./errors.js";
-import { localizedError, message as messageOf } from "./i18n.js";
+import { fallbackLocale, localizedError, message as messageOf, messageText } from "./i18n.js";
 
 export const APP_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 
@@ -84,7 +84,7 @@ export function publicPointer(pointer) {
 }
 
 function safeText(value, workspace = "") {
-  let text = String(value || "알 수 없는 오류");
+  let text = String(value || messageText(fallbackLocale, messageOf("cli.unknownError")));
   if (workspace) text = text.split(resolve(workspace)).join("<workspace>");
   text = text
     .replace(/Bearer\s+[A-Za-z0-9._~-]+/gi, "Bearer <redacted>")

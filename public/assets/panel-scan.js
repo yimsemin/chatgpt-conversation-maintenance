@@ -1,8 +1,8 @@
 // 확인 패널(수집 범위 선택)과 적용 대기 패널.
-import { t } from "/assets/language.js";
+import { errorExplanation, t } from "/assets/language.js";
 import { S, hooks } from "/assets/state.js";
 import { ask, h, when } from "/assets/dom.js";
-import { fail, post, toast } from "/assets/net.js";
+import { fail, notify, post } from "/assets/net.js";
 import { projectIdFromLink } from "/assets/shared/project-link.js";
 import { refreshSession } from "/assets/session-client.js";
 
@@ -66,13 +66,20 @@ function scopePicker() {
   const line = h("div", { class: "row" }, h("label", { class: "field inline" }, t("scan.collection.scope"), kind),
     S.scope.kind === "unassigned" ? h("label", { class: "field inline" }, t("scan.time.range"), period) : null,
     S.scope.kind === "recent" ? h("label", { class: "field inline" }, t("scan.last"), days, t("scan.days")) : null);
-  return h("div", {}, line, S.scope.kind === "project" ? projectChooser() : null, h("p", { class: "muted small", text: SCOPE_HINTS[S.scope.kind] }));
+  // 이 범위는 프로젝트 목록을 읽지 않으므로, 아는 프로젝트가 없으면 AI가 옮길 곳을 제안할 수 없다.
+  const needsProjects = S.scope.kind === "unassigned" && !s.knownProjects?.projects?.length;
+  return h("div", { class: "stack" }, line, S.scope.kind === "project" ? projectChooser() : null, h("p", { class: "muted small", text: SCOPE_HINTS[S.scope.kind] }),
+    needsProjects ? h("div", { class: "callout" }, h("p", { text: t("scan.projectsUnknown") }), projectListButton("scan.loadProjectList")) : null);
 }
+
+const projectListButton = (label) => h("button", { class: "btn ghost", type: "button", disabled: !S.session.relay?.connected, onclick: startProjectList }, t(label));
 
 // 프로젝트를 여러 개 고른다. 최근에 쓴 프로젝트가 앞에 온다(수정 시각을 알 수 있으면 그 순서, 아니면 ChatGPT 목록 순서).
 function projectChooser() {
   const s = S.session;
   const projects = s.knownProjects?.projects || [];
+  // 목록에서 사라진 프로젝트(이름 변경·삭제)를 고른 채로 두면 화면에는 안 보이는데 수집만 실패한다.
+  if (projects.length) S.scope.projectNames = S.scope.projectNames.filter((name) => projects.some((project) => project.name === name));
   const chosen = new Set(S.scope.projectNames);
   const count = h("span", { class: "muted small", text: t("scan.selected", { count: chosen.size }) });
   const items = projects.map((project) => {
@@ -87,15 +94,13 @@ function projectChooser() {
   const link = h("input", { type: "text", size: "34", placeholder: t("scan.pasteLink"), onchange: (e) => {
     const id = projectIdFromLink(e.target.value); e.target.value = "";
     const project = id ? projects.find((p) => p.id === id) : null;
-    if (!id) { toast(t("scan.notProjectLink"), t("scan.pasteUrlHelp")); return; }
-    if (!project) { toast(t("scan.projectNotInList"), t("scan.refreshListHint")); return; }
+    if (!id) { notify(t("scan.notProjectLink"), t("scan.pasteUrlHelp")); return; }
+    if (!project) { notify(t("scan.projectNotInList"), t("scan.refreshListHint")); return; }
     if (!chosen.has(project.name)) { chosen.add(project.name); S.scope.projectNames = projects.map((p) => p.name).filter((name) => chosen.has(name)); saveScope(); }
-    toast(t("scan.project.selected"), project.name); S.panelKey = ""; hooks.render();
+    notify(t("scan.project.selected"), project.name); S.panelKey = ""; hooks.render();
   } });
-  return h("div", {},
-    h("div", { class: "row" }, count, link,
-      h("button", { class: "btn ghost", type: "button", disabled: !s.relay?.connected, onclick: startProjectList }, projects.length ? t("scan.refreshProjectList") : t("scan.loadProjectList"))),
-    projects.length ? h("div", { class: "project-list" }, items) : h("p", { class: "muted small", text: t("scan.loadListHint") }));
+  if (!projects.length) return h("div", { class: "stack" }, h("p", { class: "muted small", text: t("scan.loadListHint") }), projectListButton("scan.loadProjectList"));
+  return h("div", { class: "stack" }, h("div", { class: "row" }, count, link, projectListButton("scan.refreshProjectList")), h("div", { class: "project-list" }, items));
 }
 
 // 실행(run)에 기록된 수집 범위를 사람이 읽는 말로.
@@ -112,6 +117,12 @@ export function scopeLabel(scope) {
 function pendingRun() {
   const run = S.session?.run;
   return run && run.phase !== "complete" ? run : null;
+}
+
+// 진행 중인 정리를 부르는 말(없으면 빈 글). 삭제후보를 처리하면 그 정리가 대체되므로 미리 알린다.
+export function pendingRunLabel() {
+  const pending = pendingRun();
+  return pending ? t("scan.pendingLabel", { scope: scopeLabel(pending.scope), count: pending.candidates ?? "?" }) : "";
 }
 
 function scanBody() {
@@ -133,7 +144,7 @@ export function skippedCallout(skipped) {
 }
 
 // 삭제후보 프로젝트에 옮겨 둔 대화 현황.
-function trashCallout() {
+export function trashCallout() {
   const trash = S.session.trash;
   if (!trash?.count) return null;
   return h("div", { class: "callout" },
@@ -165,6 +176,9 @@ export function scanPanel() {
 
 // 이미 검토가 끝난 결정(후속 실행 등)을 적용한다. 서버가 도중에 멈춰도 같은 버튼으로 이어진다.
 export function applyReadyPanel() {
+  // 다시 수집해야만 풀리는 실패를 알리는 동안에는 같은 자리에서 멈출 "이어서 적용"을 권하지 않는다.
+  const last = S.session?.recentJobs?.[0];
+  if (last?.kind === "apply" && last.done && !last.ok && !S.dismissed.has(last.id) && errorExplanation(last.error)?.recovery === "rescan") return h("div", {});
   const started = S.session?.run?.applyStarted;
   return h("div", {},
     h("p", { class: "muted", text: t(started ? "scan.resumeDecisions" : "scan.decisionsReady") }),
@@ -174,7 +188,7 @@ export function applyReadyPanel() {
 }
 
 export async function startScan() {
-  if (S.scope.kind === "project" && !S.scope.projectNames.length) { toast(t("scan.choose.projects"), t("scan.chooseOneProject")); return; }
+  if (S.scope.kind === "project" && !S.scope.projectNames.length) { notify(t("scan.choose.projects"), t("scan.chooseOneProject")); return; }
   const pending = pendingRun();
   if (pending && !await ask({ title: t("scan.startNewTitle"), lines: [t("scan.replaceCollectionWarning", { scope: scopeLabel(pending.scope), count: pending.candidates ?? "?" })], ok: t("scan.collect.again") })) return;
   if (S.scope.kind === "all" && !await ask({ title: t("scan.collectAllTitle"), lines: [t("scan.collectAllTimeNote")], ok: t("scan.start.collection") })) return;

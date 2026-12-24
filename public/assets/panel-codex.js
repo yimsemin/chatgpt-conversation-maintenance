@@ -1,6 +1,6 @@
 import { $, ask, fill, h } from "/assets/dom.js";
 import { t } from "/assets/language.js";
-import { fail, post } from "/assets/net.js";
+import { copyButton, fail, post } from "/assets/net.js";
 import { item, reviewTitleInput } from "/assets/panel-review.js";
 import { progressBlock } from "/assets/progress.js";
 import { refreshSession } from "/assets/session-client.js";
@@ -45,15 +45,11 @@ function collectionPanel(session, label = t("scan.collectButton")) {
 }
 
 function titleProposalPanel(session) {
-  const copy = button(t("codex.copyPrompt"), async () => {
-    try { await navigator.clipboard.writeText(session.prompt); copy.textContent = t("proposal.copied"); }
-    catch (error) { fail(error); }
-  });
   return h("div", {},
     h("p", { text: t("codex.proposalHelp") }),
     session.invalidProposal ? h("p", { class: "callout bad", role: "alert", text: t("codex.invalidProposal") }) : null,
     h("textarea", { rows: "5", readonly: true, "aria-label": t("codex.copyPrompt") }, session.prompt),
-    h("div", { class: "row" }, copy),
+    h("div", { class: "row" }, copyButton(session.prompt, t("codex.copyPrompt"), "btn")),
     recollectPanel(session));
 }
 
@@ -211,5 +207,5 @@ export function renderCodexPanel() {
   else if (step === "apply") content = button(t("codex.resume"), (event) =>
     submit("apply", { ...identity(session), count: session.approvedCount }, event.currentTarget));
   else content = titleResultPanel(session);
-  fill(panel, session.error && !session.job ? h("p", { class: "callout bad", role: "alert", text: t(session.error) }) : null, content);
+  fill(panel, session.error && !session.job ? h("p", { class: session.error === "error.cancelled.title" ? "callout" : "callout bad", role: "alert", text: t(session.error) }) : null, content);
 }

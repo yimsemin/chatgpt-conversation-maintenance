@@ -241,6 +241,7 @@ test("delete candidates move to the trash project with standard titles and are l
     const [toDelete, ...toKeep] = listing.items;
     const followUp = [{ conversationId: toDelete.conversationId, decision: "delete" },
       ...toKeep.map((item) => ({ conversationId: item.conversationId, decision: "keep", projectName: "취미" }))];
+    await dev.waitJob((await dev.call("/maintenance/projects", {})).jobId);
     const prepared = await dev.call("/maintenance/trash/prepare", { decisions: followUp });
     assert.equal(prepared.deletes, 1);
     session = await dev.get("/maintenance/session");
@@ -256,6 +257,8 @@ test("delete candidates move to the trash project with standard titles and are l
     const report = (await dev.get("/maintenance/report")).report;
     assert.deepEqual(report.mismatches, []);
     assert.equal(report.totals.delete, 1);
+    // 2026-12-24: 이미 있는 프로젝트로 복원했는데 결과에 새 프로젝트로 나왔다.
+    assert.deepEqual(report.changes.newProjects, []);
   });
 });
 

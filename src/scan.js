@@ -90,16 +90,25 @@ function storedBodyRecord(file, catalogItem, backupFile) {
 
 // 받지 못하는 대화 건너뛰기: 이 횟수만큼 시도해도 응답이 실패로 오면 그 대화만 건너뛴다(첫 시도 포함).
 const SKIP_AFTER_FAILURES = 4;
+// 로그인 만료(401)와 요청 제한(429)은 그 대화의 문제가 아니라 계정 전체의 상태다. 건너뛰면 멀쩡한 대화가 줄줄이 빠지므로 멈추고 이어받는다.
+const ACCOUNT_WIDE_FAILURES = new Set([401, 429]);
 
 // 사용자가 검토 화면에서 제목 변경을 해제해 둔 대화(id -> 그때의 제목). 제목이 그대로인 동안만 "정돈된" 것으로 본다.
+// 결정에는 제목을 적지 않으므로 그때의 제목은 같은 실행의 인벤토리에서 읽는다. 같은 대화가 여러 번 나오면 나중 결정이 이긴다.
 export function keptTitleMap(dataDir) {
   const root = runsDir(dataDir);
   const kept = new Map();
   if (!existsSync(root)) return kept;
-  for (const name of readdirSync(root)) {
+  const readRun = (name) => {
+    const files = runFiles(join(root, name));
+    try { return { at: statSync(files.decisions).mtimeMs, files, decisions: JSON.parse(readFileSync(files.decisions, "utf8")).decisions }; }
+    catch { return null; }
+  };
+  for (const { files, decisions } of readdirSync(root).map(readRun).filter(Boolean).sort((a, b) => a.at - b.at)) {
+    const ids = new Set((Array.isArray(decisions) ? decisions : []).filter((item) => item?.keepTitle === true).map((item) => item.conversationId));
+    if (!ids.size) continue;
     try {
-      const decisions = JSON.parse(readFileSync(join(root, name, "reviewed-decisions.json"), "utf8")).decisions;
-      for (const item of Array.isArray(decisions) ? decisions : []) if (item?.keepTitle === true && typeof item.newTitle === "string") kept.set(item.conversationId, item.newTitle);
+      for (const item of JSON.parse(readFileSync(files.inventory, "utf8")).conversations) if (ids.has(item.conversationId)) kept.set(item.conversationId, item.title);
     } catch {}
   }
   return kept;
@@ -132,7 +141,7 @@ async function downloadConversation(api, catalogItem, jsonDirectory, { resume = 
     }
   }
   const response = await api.getConversation(catalogItem.conversationId, skipFailed ? { tries: SKIP_AFTER_FAILURES } : {});
-  if (!response.ok && skipFailed) { onSkip({ conversationId: catalogItem.conversationId, title: catalogItem.title, status: response.status ?? null }); return null; }
+  if (!response.ok && skipFailed && !ACCOUNT_WIDE_FAILURES.has(response.status)) { onSkip({ conversationId: catalogItem.conversationId, title: catalogItem.title, status: response.status ?? null }); return null; }
   assert(response.ok, `Conversation download failed for ${catalogItem.conversationId}: HTTP ${response.status}`
     + (response.bodySnippet ? ` (${String(response.bodySnippet).slice(0, 120)})` : ""), httpFailureKind(response.status));
   const data = response.data;

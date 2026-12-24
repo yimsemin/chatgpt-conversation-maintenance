@@ -11,6 +11,7 @@ export const KIND = Object.freeze({
   remoteAuth: "remote-auth",
   rateLimited: "rate-limited",
   remoteServer: "remote-server",
+  remoteNotFound: "remote-not-found",
   remoteHttp: "remote-http",
 });
 
@@ -21,6 +22,7 @@ export function withKind(error, kind) {
 
 export function httpFailureKind(status) {
   if (status === 401 || status === 403) return KIND.remoteAuth;
+  if (status === 404 || status === 410) return KIND.remoteNotFound;
   if (status === 429) return KIND.rateLimited;
   if (status === 599) return KIND.relayTimeout;
   if (status >= 500 && status < 599) return KIND.remoteServer;

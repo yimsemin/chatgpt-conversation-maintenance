@@ -32,12 +32,13 @@ export function jobLogFor(dataDir) {
   return jobLogs.get(dataDir);
 }
 
-export function createJob(kind, workspace, dataDir = null) {
+// task: 수집이 아닌 읽기 전용 작업의 용도(projects = 프로젝트 목록 읽기, trash = 삭제후보 다시 확인). 화면이 "수집"과 구분해 알려 준다.
+export function createJob(kind, workspace, dataDir = null, task = null) {
   cleanupJobs();
   assert(![...jobs.values()].some((job) => !job.done && job.workspace === workspace),
     message("error.anotherJobRunning"));
   const id = randomUUID();
-  const job = { id, kind, workspace, createdAt: Date.now(), events: [], done: false, ok: null, result: null, error: null,
+  const job = { id, kind, task, workspace, createdAt: Date.now(), events: [], done: false, ok: null, result: null, error: null,
     progress: null };
   jobs.set(id, job);
   if (dataDir) {
@@ -106,7 +107,7 @@ export function jobItem(job, kind, { ok = true, title, to = "", detail = "", rea
 // job.overall = { planTotal, total } 은 적용 시작 때 정해진다. 남은 시간은 전체 기준으로 다시 계산한다.
 function trackOverall(job, progress, info) {
   const overall = job.overall;
-  if (!overall || (info.phase !== "apply-plan" && info.phase !== "routing")) return;
+  if (!overall || !["apply-plan", "apply-titles", "routing"].includes(info.phase)) return;
   const index = (info.phase === "routing" ? overall.planTotal : 0) + (info.index || 0);
   const now = Date.now();
   overall.startedAtMs ??= now;
@@ -139,6 +140,8 @@ export function publicJob(job) {
   return {
     id: job.id,
     kind: job.kind,
+    task: job.task,
+    deletes: job.deletes === true,
     done: job.done,
     ok: job.ok,
     // 서버 요청 줄은 파일 기록에만 남기고 화면에는 대화 단위 줄만 보낸다("상세 기록"에서 요청 줄까지 본다).
@@ -231,7 +234,8 @@ export function startAsyncJob(job, stage, task) {
       job.ok = true;
     } catch (error) {
       job.ok = false;
-      job.error = createSafeDiagnostic(stage, error, job.workspace, job.result?.run?.runId || null);
+      // 적용 단계는 실패를 문장으로만 넘겨주므로, 사용자가 멈춘 작업은 여기서 중단으로 알린다.
+      job.error = createSafeDiagnostic(stage, job.cancelled ? cancelledError() : error, job.workspace, job.result?.run?.runId || null);
       jobEvent(job, "error", job.error.explain?.titleContent || job.error.explain?.title || job.error.message);
     } finally {
       job.done = true;

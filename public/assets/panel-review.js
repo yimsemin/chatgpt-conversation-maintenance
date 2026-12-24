@@ -1,11 +1,11 @@
 // 바뀌는 내용 검토 패널: 요약, 예외 목록, 수정, 적용 확인.
-import { locale, t } from "/assets/language.js";
+import { errorExplanation, locale, t } from "/assets/language.js";
 import { buildReviewSummary, rowsFromProposal, summaryHeadline } from "/assets/shared/summary.js";
 import { isNormalizedTitle } from "/assets/shared/title-rules.js";
 import { S } from "/assets/state.js";
 import { $, ask, dotted, fill, h } from "/assets/dom.js";
 import { projectIdFromLink } from "/assets/shared/project-link.js";
-import { api, fail, post, toast } from "/assets/net.js";
+import { api, copyButton, fail, failPanel, notify, post } from "/assets/net.js";
 import { refreshSession } from "/assets/session-client.js";
 import { skippedCallout, startProjectList } from "/assets/panel-scan.js";
 
@@ -23,7 +23,12 @@ export async function loadReview() {
     loadOverrides();
     drawReview();
     if (!S.live.includes(syncApplyBar)) S.live.push(syncApplyBar);
-  } catch (e) { fail(e); }
+  } catch (e) {
+    // 제안 파일 자체의 문제는 화면에서 고칠 수 없으므로 에이전트에게 줄 요청문을 함께 보인다.
+    const explain = errorExplanation(e.detail);
+    failPanel(e, loadReview, /^error\.(proposal|unusableProposal|file)/.test(explain?.titleContent?.key || "")
+      ? copyButton(t("review.repairPrompt", { reason: explain.title }), t("review.copyRepair"), "btn") : null);
+  }
 }
 
 // ignoreSkips: 바뀌는 대화 목록은 "적용 안 함"으로 해제한 항목도 계속 보여 줘야 다시 켤 수 있다.
@@ -115,7 +120,7 @@ function drawReview() {
     projectTable(summary),
     trashControl(totals.delete + totals.trashed + totals.marked),
     section(t("review.needsDecision"), ex.undecided.length, ex.undecided.map((d) => item(d.title, d.why || t("review.noReason"), [
-      h("button", { class: "btn ghost", type: "button", onclick: () => patch(d.conversationId, { decision: "keep", project: d.project || "" }) }, t("review.keep")),
+      h("button", { class: "btn ghost", type: "button", onclick: () => patch(d.conversationId, { decision: "keep", project: d.project || "", listed: true }) }, t("review.keep")),
       h("button", { class: "btn ghost", type: "button", onclick: () => patch(d.conversationId, { decision: "delete" }) }, S.trash.permanent ? t("review.permanently.delete") : t("review.optionTrash"))])), true),
     destinationSection(dests),
     section(t("review.low.confidence"), ex.lowConfidence.length, ex.lowConfidence.map((d) => item(d.title, d.why || "", [])), false),
@@ -175,7 +180,7 @@ function reviseGuide() {
     h("p", { class: "small", text: t("review.reviseHelp") }),
     h("div", { class: "callout" }, h("div", { text: REVISE_HEAD }), h("div", {}, "- ", h("em", { class: "muted", text: REVISE_FILL }))),
     h("div", { class: "row" },
-      h("button", { class: "btn ghost", type: "button", onclick: async (e) => { await navigator.clipboard.writeText(REVISE_PROMPT); e.target.textContent = t("review.copied"); } }, t("review.copy.prompt")),
+      copyButton(REVISE_PROMPT, t("review.copy.prompt")),
       h("button", { class: "btn ghost", type: "button", onclick: () => loadReview() }, t("review.reload.proposal")))));
 }
 
@@ -202,15 +207,15 @@ function trashControl(candidates) {
   const link = h("input", { type: "text", size: "24", "data-fk": "trash:link", onchange: (e) => {
     const id = projectIdFromLink(e.target.value); e.target.value = "";
     const project = id ? known.find((p) => p.id === id) : null;
-    if (!id) toast(t("review.notProjectLink"), t("review.pasteUrlHelp"));
-    else if (!project) toast(t("review.projectNotInList"), t("scan.refreshListHint"));
+    if (!id) notify(t("review.notProjectLink"), t("review.pasteUrlHelp"));
+    else if (!project) notify(t("review.projectNotInList"), t("scan.refreshListHint"));
     else set({ mode: "fixed", name: project.name, permanent: false, choosingNew: false });
   } });
   const target = trashTarget();
   return h("div", { class: "callout" },
-    h("strong", { text: t("review.trashHandling") }),
-    lockedProject ? null : h("button", { class: "btn ghost", type: "button", disabled: !S.session?.relay?.connected, onclick: startProjectList },
-      t(S.session?.knownProjects?.updatedAt ? "scan.refreshProjectList" : "scan.loadProjectList")),
+    h("div", { class: "row" }, h("strong", { text: t("review.trashHandling") }),
+      lockedProject ? null : h("button", { class: "btn ghost", type: "button", "data-needs-relay": true, disabled: !S.session?.relay?.connected, onclick: startProjectList },
+        t(S.session?.knownProjects?.updatedAt ? "scan.refreshProjectList" : "scan.loadProjectList"))),
     h("label", { class: "check" }, radio("auto"),
       t(names.includes(defaultProject) || lockedProject ? "review.moveToExistingDefault" : "review.moveToDefault", { project: defaultProject })),
     lockedProject ? h("p", { class: "small muted", text: t("review.existingTrashProject") })
@@ -221,7 +226,7 @@ function trashControl(candidates) {
       target.fallback ? h("p", { class: "small down", text: S.trash.name ? t("review.projectUnavailable", { project: target.name }) : t("review.noProjectSelected", { project: target.name }) }) : null,
     ] : null,
     h("label", { class: "check" }, radio("none"), t("review.markInPlaceHelp")),
-    h("details", {}, h("summary", { text: t("review.advancedPermanentDeletion") }), h("div", { class: "body" },
+    h("details", { "data-key": "permanent-deletion", open: S.trash.permanent || null }, h("summary", { text: t("review.advancedPermanentDeletion") }), h("div", { class: "body" },
       h("label", { class: "check" }, h("input", { type: "checkbox", checked: S.trash.permanent ? true : null, onchange: (e) => set({ permanent: e.target.checked }) }),
         t("review.permanentOptionHelp")))));
 }
@@ -335,8 +340,8 @@ function destinationItem(e) {
     e.groupTrash || e.moving ? [h("span", { class: "muted", text: from }), h("span", { class: "arrow", "aria-hidden": "true", text: "→" })]
       : h("span", { class: "muted", text: t("review.keepProject") }),
     select);
-  // 영구 삭제는 제목이 필요 없다. 프로젝트만 옮기는 대화는 제목을 그대로 둘 수도 있어 그 경우만 따로 해제한다.
-  const canKeepTitle = e.moving && !e.groupTrash;
+  // 영구 삭제는 제목이 필요 없고, 바꿀 제목이 없는 대화에는 해제할 것도 없다. 프로젝트만 옮기는 대화는 제목을 그대로 둘 수도 있어 그 경우만 따로 해제한다.
+  const canKeepTitle = e.moving && !e.groupTrash && (e.renaming || e.titleOff || !isNormalizedTitle(e.effTitle));
   const keepTitle = !e.off && canKeepTitle
     ? h("label", { class: "check" }, h("input", { type: "checkbox", "data-fk": `c:title:${id}`, checked: e.titleOff ? true : null,
       onchange: (ev) => patch(id, { skipTitle: ev.target.checked }) }), t("review.keepCurrentTitle")) : null;
