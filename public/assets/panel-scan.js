@@ -73,7 +73,7 @@ function scopePicker() {
     S.scope.kind === "recent" ? h("label", { class: "field inline" }, t("scan.last"), days, t("scan.days")) : null);
   // 이 범위는 프로젝트 목록을 읽지 않으므로, 아는 프로젝트가 없으면 AI가 옮길 곳을 제안할 수 없다.
   const needsProjects = S.scope.kind === "unassigned" && !s.knownProjects?.projects?.length;
-  return h("div", { class: "stack" }, line, needsProjectChoice(S.scope.kind) ? projectChooser() : null, h("p", { class: "muted small", text: SCOPE_HINTS[S.scope.kind] }),
+  return h("div", { class: "stack" }, line, h("p", { class: "muted small", text: SCOPE_HINTS[S.scope.kind] }), needsProjectChoice(S.scope.kind) ? projectChooser() : null,
     needsProjects ? h("div", { class: "callout" }, h("p", { text: t("scan.projectsUnknown") }), projectListButton("scan.loadProjectList")) : null);
 }
 

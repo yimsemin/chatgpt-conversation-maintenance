@@ -1,5 +1,6 @@
 // 정리 결과 패널.
 import { t } from "/assets/language.js";
+import { S } from "/assets/state.js";
 import { $, fill, h } from "/assets/dom.js";
 import { trashCallout } from "/assets/panel-scan.js";
 import { api, copyButton, failPanel } from "/assets/net.js";
@@ -11,6 +12,8 @@ export async function loadResult(loading) {
     if (!loading.isConnected) return;
     if (!data.ready) { fill($("panel"), h("p", { class: "muted", text: t("result.noReport") })); return; }
     const r = data.report; const todo = r.todo;
+    // Work 대화를 골라낸 프로젝트. 전용 메모리로 바꾸는 일은 ChatGPT에서만 할 수 있어 남은 일로 알린다.
+    const cleared = S.session?.run?.scope?.kind === "work" ? [...new Set((r.details?.moves || []).map((m) => m.from).filter(Boolean))] : [];
     fill($("panel"),
       h("p", { class: "muted small", text: r.note }),
       r.mismatches.length ? h("p", { class: "chip bad", text: t("result.projectsDiffer", { projects: r.mismatches.join(", ") }) }) : h("p", { class: "chip good", text: t("result.projectsMatch") }),
@@ -23,7 +26,8 @@ export async function loadResult(loading) {
       r.details?.trashed?.length ? h("details", {}, h("summary", { text: t("result.trashedCount", { count: r.details.trashed.length }) }),
         h("ul", { class: "todo" }, r.details.trashed.map((m) => h("li", { text: `${m.title}${m.why ? ` — ${m.why}` : ""}` })))) : null,
       h("h3", { text: t("result.nextSteps") }),
-      !todo.deleteEmptyProjects.length && !todo.removeFromProject.length && !todo.deleteYourself?.length ? h("p", { class: "muted", text: t("result.none") }) : null,
+      cleared.length ? h("p", { text: t("result.projectMemory", { projects: cleared.map((text) => t("common.quoted", { text })).join(", ") }) }) : null,
+      !cleared.length && !todo.deleteEmptyProjects.length && !todo.removeFromProject.length && !todo.deleteYourself?.length ? h("p", { class: "muted", text: t("result.none") }) : null,
       todo.deleteYourself?.length ? h("div", {}, h("p", { text: t("result.markedInPlace") }),
         h("ul", { class: "todo" }, todo.deleteYourself.map((m) => h("li", { text: `${m.title}${m.project ? t("result.projectSuffix", { project: m.project }) : ""}` })))) : null,
       todo.deleteEmptyProjects.length ? h("div", {}, h("p", { text: t("result.emptyProjects") }),
