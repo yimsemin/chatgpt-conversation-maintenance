@@ -3,6 +3,9 @@ import { CONVERSATION_ID, PROJECT_ID } from "./ids.js";
 
 export { PROJECT_ID };
 
+// 목록의 다음 쪽 표시값 길이 한도. 다른 도구에서 548자까지 관측됐다(docs/API_COMPATIBILITY.md).
+const CURSOR_MAX = 4096;
+
 const OPS = new Set([
   "accountInfo",
   "getConversation",
@@ -44,13 +47,13 @@ export function validateRemoteOperation(input) {
   }
   if (input.op === "listProjects") {
     exactKeys(params, ["cursor", "limit"], "listProjects params");
-    assert(typeof params.cursor === "string" && params.cursor.length <= 1000, "cursor is invalid");
+    assert(typeof params.cursor === "string" && params.cursor.length <= CURSOR_MAX, "cursor is invalid");
     integer(params.limit, "limit", 1, 100);
   }
   if (input.op === "listProjectConversations") {
     exactKeys(params, ["projectId", "cursor", "limit"], "listProjectConversations params");
     assert(PROJECT_ID.test(params.projectId || ""), "Project ID is invalid");
-    assert(typeof params.cursor === "string" && params.cursor.length <= 1000, "cursor is invalid");
+    assert(typeof params.cursor === "string" && params.cursor.length <= CURSOR_MAX, "cursor is invalid");
     integer(params.limit, "limit", 1, 100);
   }
   if (input.op === "createProject") {
