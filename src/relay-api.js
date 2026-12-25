@@ -175,6 +175,14 @@ export function createPacer({ min = 300, start = 600, max = 4000, now = () => Da
   };
 }
 
+// 서버가 알려 준 대기 시간(Retry-After: 초 또는 날짜)을 ms 로 읽는다. 알 수 없으면 0, 비정상적으로 길면 1시간으로 제한한다.
+const RETRY_AFTER_MAX_MS = 60 * 60 * 1000;
+function retryAfterMs(value, nowMs) {
+  if (!value) return 0;
+  const ms = /^\d+$/.test(value.trim()) ? Number(value) * 1000 : Date.parse(value) - nowMs;
+  return Number.isFinite(ms) ? Math.min(Math.max(0, ms), RETRY_AFTER_MAX_MS) : 0;
+}
+
 export function createRelayApi({ broker, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   now = () => Date.now(), maxRetries = 8, backoffBaseMs = 5000, backoffCapMs = 300000,
   requestDelayMs = 1000, pacer = null, onRetry = () => {}, onRequest = () => {},
@@ -211,6 +219,10 @@ export function createRelayApi({ broker, sleep = (ms) => new Promise((resolve) =
         metrics.retries++; metrics.retryWaitMs += waitMs; onRetry({ type: "network", attempt: attempt + 1, waitMs });
         await sleep(waitMs); continue;
       }
+      const serverWaitMs = retryAfterMs(result.retryAfter, now());
+      const coolDown = (ms) => { cooldownUntil = Math.max(cooldownUntil, now() + ms); pacer?.coolDown(ms); };
+      // 재시도하지 않는 요청이 제한에 걸려도 다음 요청은 서버가 알려 준 시간만큼 기다린다.
+      if (result.status === 429 && serverWaitMs) coolDown(serverWaitMs);
       if (result.status === 429) pacer?.throttled();
       else if (result.ok) pacer?.success();
       if (!(RETRYABLE.has(result.status) || (result.status === 599 && READ_OPS.has(op))) || attempt === retryLimit) {
@@ -219,9 +231,9 @@ export function createRelayApi({ broker, sleep = (ms) => new Promise((resolve) =
         if (delay) { metrics.pacingWaitMs += delay; await sleep(delay); }
         return result;
       }
-      const waitMs = Math.min(backoffBaseMs * (2 ** attempt), backoffCapMs);
+      const waitMs = Math.max(serverWaitMs, Math.min(backoffBaseMs * (2 ** attempt), backoffCapMs));
       metrics.retries++; metrics.retryWaitMs += waitMs;
-      if (result.status === 429) { metrics.rateLimits++; cooldownUntil = Math.max(cooldownUntil, now() + waitMs); pacer?.coolDown(waitMs); }
+      if (result.status === 429) { metrics.rateLimits++; coolDown(waitMs); }
       onRetry({ type: "http", status: result.status, attempt: attempt + 1, waitMs });
       await sleep(waitMs);
     }

@@ -105,7 +105,7 @@ export function describeRemoteRequest(input) {
 }
 
 export function validateRemoteResult(input, operation = null) {
-  exactKeys(input, ["ok", "status", "data", "contentType", ...(input.bodySnippet === undefined ? [] : ["bodySnippet"])],
+  exactKeys(input, ["ok", "status", "data", "contentType", ...["bodySnippet", "retryAfter"].filter((key) => input[key] !== undefined)],
     "Remote result");
   assert(typeof input.ok === "boolean", "Remote result ok must be boolean");
   integer(input.status, "Remote result status", 100, 599);
@@ -114,6 +114,9 @@ export function validateRemoteResult(input, operation = null) {
   if (input.bodySnippet !== undefined) {
     assert(!input.ok, "Successful remote results cannot include body snippets");
     assert(typeof input.bodySnippet === "string" && input.bodySnippet.length <= 200, "Remote body snippet is invalid");
+  }
+  if (input.retryAfter !== undefined) {
+    assert(!input.ok && typeof input.retryAfter === "string" && input.retryAfter.length <= 100, "Remote retry-after is invalid");
   }
   if (input.ok) {
     assert(input.data && typeof input.data === "object" && !Array.isArray(input.data),

@@ -54,6 +54,16 @@ test("writes keep the fixed delay but follow the pacer once a 429 raised it; rea
     { op: "listConversations", at: start + 5000 },
   ], "a 429 retries the read after backoff");
 
+  // 서버가 대기 시간을 알려 주면 재시도하지 않는 쓰기 뒤의 다음 요청까지 그만큼 기다린다.
+  const limited = createRelayApi({ requestDelayMs: 0, now, sleep, broker: { request: async ({ op }) => {
+    requests.push({ op, at: clock });
+    return op === "moveConversation" ? { ok: false, status: 429, retryAfter: "90" } : { ok: true, status: 200, data: {} };
+  } } });
+  const writeAt = clock;
+  await limited.moveConversation("11111111-1111-4111-8111-111111111111", `g-p-${"a".repeat(32)}`);
+  await limited.listConversations();
+  assert.deepEqual(requests.slice(-2).map(({ at }) => at - writeAt), [0, 90000]);
+
   throttle = true;
   const cancelled = new Error("job cancelled during cooldown");
   const interrupted = createRelayApi({ broker, pacer, now, sleep: async () => { throw cancelled; } });

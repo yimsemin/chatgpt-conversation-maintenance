@@ -83,10 +83,12 @@
             ...(credentials ? { Authorization: `Bearer ${credentials.token}`, "ChatGPT-Account-Id": credentials.accountId } : {}),
             ...(options?.headers || {}) } });
         const contentType = response.headers.get("content-type") || "";
+        const retryAfter = response.ok ? "" : (response.headers.get("retry-after") || "").slice(0, 100);
         const text = await response.text();
         let data = null; try { data = JSON.parse(text); } catch {}
         return { ok: response.ok, status: response.status, data, contentType,
-          ...(response.ok ? {} : { bodySnippet: text.slice(0, 200) }) };
+          ...(response.ok ? {} : { bodySnippet: text.slice(0, 200) }),
+          ...(retryAfter ? { retryAfter } : {}) };
       } finally { clearTimeout(timer); }
     };
     const run = async (op, p) => {
