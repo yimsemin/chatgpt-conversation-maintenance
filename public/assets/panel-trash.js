@@ -3,9 +3,10 @@ import { t } from "/assets/language.js";
 import { isNormalizedTitle } from "/assets/shared/title-rules.js";
 import { S } from "/assets/state.js";
 import { $, ask, fill, h } from "/assets/dom.js";
-import { pendingRunLabel, startTrashSync } from "/assets/panel-scan.js";
+import { openWorkScope, pendingRunLabel, startTrashSync } from "/assets/panel-scan.js";
 import { api, fail, failPanel, notify, post } from "/assets/net.js";
 import { refreshSession } from "/assets/session-client.js";
+import { workProjectName } from "/assets/shared/work-chat.js";
 import { item, reviewTitleInput } from "/assets/panel-review.js";
 
 // 대화마다 고른 것(id -> { decision: "" | "delete" | "keep", project, title }). 처음에는 아무것도 고르지 않은 상태이며,
@@ -19,7 +20,9 @@ export async function loadTrash() {
   if (!data.items.length) { fill($("panel"), h("p", { class: "chip good", text: t("trash.empty") })); return; }
   choices = new Map(data.items.map((i) => [i.conversationId, choices.get(i.conversationId)
     || { decision: "", project: i.intendedTarget || i.fromProject || "", title: "" }]));
-  const projects = (S.session?.knownProjects?.projects || []).map((p) => p.name).filter((n) => n !== data.project);
+  const projects = (S.session?.knownProjects?.projects || []).map((p) => p.name).filter((n) => !data.projects.includes(n));
+  // 따로 모은 (work) 프로젝트에서는 골라낼 것이 없다.
+  const workSources = data.projects.filter((name) => workProjectName(name) !== name);
   const picked = (decision) => data.items.filter((i) => choices.get(i.conversationId).decision === decision);
 
   const total = h("strong");
@@ -49,8 +52,9 @@ export async function loadTrash() {
   });
   const all = (value) => () => { for (const c of choices.values()) c.decision = value; for (const { show } of rows) show(); sync(); };
   fill($("panel"),
-    h("p", { class: "muted", text: t("trash.help", { project: data.project }) }),
-    h("div", { class: "row" }, h("button", { class: "btn ghost", type: "button", "data-needs-relay": true, disabled: !S.session?.relay?.connected, onclick: startTrashSync }, t("trash.refresh"))),
+    h("p", { class: "muted", text: t("trash.help", { project: data.projects.join(", ") }) }),
+    h("div", { class: "row" }, h("button", { class: "btn ghost", type: "button", "data-needs-relay": true, disabled: !S.session?.relay?.connected, onclick: startTrashSync }, t("trash.refresh")),
+      workSources.length ? h("button", { class: "btn ghost", type: "button", onclick: () => openWorkScope(workSources) }, t("trash.pickWork")) : null),
     h("div", { class: "row" }, h("button", { class: "btn link", type: "button", onclick: all("delete") }, t("trash.delete.all")),
       h("button", { class: "btn link", type: "button", onclick: all("keep") }, t("trash.restore.all")),
       h("button", { class: "btn link", type: "button", onclick: all("") }, t("trash.leave.all"))),

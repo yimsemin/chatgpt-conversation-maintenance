@@ -169,18 +169,18 @@ function renderNow() {
       : t(job.task === "projects" ? "app.readingProjects" : job.task === "trash" ? "app.readingTrash" : "app.collectingTitle");
     sub = job.progress ? `${progressLabel(job.progress)}${job.progress.etaSeconds ? t("app.about.remaining", { remaining: duration(job.progress.etaSeconds) }) : ""}` : t("app.please.wait");
   } else if (step === "trash") {
-    headline = t("app.reviewTrash"); sub = t("app.trashDeleteOrRestore", { project: s.trash?.project || "?" });
+    headline = t("app.reviewTrash"); sub = t("app.trashDeleteOrRestore", { project: s.trash?.projects?.join(", ") || "?" });
     action = h("button", { class: "btn ghost", type: "button", onclick: () => { S.view = null; S.panelKey = ""; render(); } }, t("app.back"));
   } else if (step === "scan") {
     const allClear = s.run?.phase === "complete" && s.run.candidates === 0 && !s.run.hasReport;
-    headline = allClear ? t("app.nothingToClean") : t("app.chooseScope");
+    headline = allClear ? t(s.run.scope?.kind === "work" ? "app.noWorkToMove" : "app.nothingToClean") : t("app.chooseScope");
     sub = s.run ? t("app.last.collection", { when: when(s.run.updatedAt) }) : t("app.noCollectionHistory");
     if (s.report) action = h("button", { class: "btn ghost", type: "button", onclick: () => { S.forceStep = "result"; S.panelKey = ""; render(); } }, t("app.lastResult"));
   } else if (step === "proposal") {
     headline = t("app.needsClassification", { count: s.run?.candidates ?? "?" }); sub = t("app.collectedAskAgent", { scope: scopeLabel(s.run?.scope), when: when(s.run?.updatedAt) });
     action = restartButton();
   } else if (step === "review") {
-    headline = t("app.reviewProposal"); sub = t("app.candidates.collected", { scope: scopeLabel(s.run?.scope), count: s.run?.candidates ?? "?", when: when(s.run?.updatedAt) });
+    headline = t(s.run?.scope?.kind === "work" ? "app.reviewWork" : "app.reviewProposal"); sub = t("app.candidates.collected", { scope: scopeLabel(s.run?.scope), count: s.run?.candidates ?? "?", when: when(s.run?.updatedAt) });
     action = restartButton();
   } else if (step === "apply") {
     headline = t(s.run?.applyStarted ? "app.applyUnfinished" : "scan.readyToApply");
@@ -286,10 +286,11 @@ async function boot() {
   loadScope();
   // 삭제후보 처리 방식의 기본값은 설정 파일(.local/config.json)에서 오고, 화면에서 고른 값이 있으면 그것이 우선한다.
   S.trashDefault = config.trash?.defaultName || t("common.trashProject");
-  S.trash = { mode: config.trash?.mode || "auto", name: config.trash?.name || S.trashDefault, permanent: false };
+  S.trash = { mode: config.trash?.mode || "auto", name: config.trash?.name || S.trashDefault, separateWork: config.trash?.separateWork === true, permanent: false };
   try {
     const saved = JSON.parse(localStorage.getItem("app_trash") || "null");
-    if (saved && ["auto", "fixed", "none"].includes(saved.mode)) S.trash = { ...S.trash, mode: saved.mode, ...(saved.name ? { name: saved.name } : {}) };
+    if (saved && ["auto", "fixed", "none"].includes(saved.mode)) S.trash = { ...S.trash, mode: saved.mode, ...(saved.name ? { name: saved.name } : {}),
+      ...(typeof saved.separateWork === "boolean" ? { separateWork: saved.separateWork } : {}) };
   } catch {}
   // 북마클릿이 연 창은 연결만 맡는다. 작업 화면을 둘로 나누면 어디서 눌러야 할지 헷갈리고 동시에 두 곳에서 작업을 시작할 수 있다.
   initChangelog();

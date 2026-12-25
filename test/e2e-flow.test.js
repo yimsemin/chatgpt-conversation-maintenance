@@ -180,6 +180,36 @@ test("the project picker and scoped scan expose the selected project and its exa
   });
 });
 
+test("the Work scope picks out only Work conversations, goes straight to review and moves them without touching titles", async () => {
+  await withDev(18609, ["--manual-proposal"], { MAINTENANCE_REQUEST_DELAY_MS: "0" }, async (dev) => {
+    const scope = { kind: "work", projectNames: ["개인 IT"] };
+    const scan = async () => {
+      // 표준 제목인 Work 대화도 찾아야 하므로 "표준 제목인 대화는 받지 않기"는 적용되지 않는다.
+      const job = await dev.waitJob((await dev.call("/maintenance/scan", { scope, skipStandardTitles: true })).jobId);
+      assert.equal(job.ok, true, JSON.stringify(job.error));
+      return dev.get("/maintenance/session");
+    };
+    let session = await scan();
+    assert.equal(session.step, "review");
+    assert.equal(session.run.candidates, 2);
+    const checked = session.run.workChecked;
+    assert.ok(checked > 2);
+
+    const applied = await dev.waitJob((await dev.call("/maintenance/apply", {})).jobId, 90000);
+    assert.equal(applied.ok, true, JSON.stringify(applied.error));
+    const { report } = await dev.get("/maintenance/report");
+    assert.deepEqual(report.mismatches, []);
+    assert.deepEqual(report.details.moves.map(({ title, to }) => ({ title, to })).sort((a, b) => a.title.localeCompare(b.title)),
+      [{ title: "공유기 설정 작업", to: "개인 IT(work)" }, { title: "맥 백업 — 자동화 작업", to: "개인 IT(work)" }]);
+    assert.equal(report.changes.rename, 0);
+
+    session = await scan();
+    assert.equal(session.step, "scan");
+    assert.equal(session.run.candidates, 0);
+    assert.equal(session.run.workChecked, checked - 2);
+  });
+});
+
 test("a relay window that is replaced mid-scan is recovered from automatically", async () => {
   await withDev(18606, ["--drop-relay-after=5"], { MAINTENANCE_RESUME_WAIT_SECONDS: "1", MAINTENANCE_REQUEST_DELAY_MS: "0" }, async (dev) => {
     const scanned = await dev.waitJob((await dev.call("/maintenance/scan", UNASSIGNED)).jobId, 120000);
@@ -211,11 +241,14 @@ test("delete candidates move to the trash project with standard titles and are l
     const proposal = await dev.get("/maintenance/proposal");
     const trashed = proposal.items.filter((item) => item.suggestedDecision === "delete");
     assert.ok(trashed.length >= 1);
+    // 화면에서 "Work 대화는 따로 이동"을 켠 결정: Work 대화만 (work) 프로젝트로 간다.
+    const workIds = new Set((await dev.get("/maintenance/catalog")).conversations.filter((item) => item.isWork).map((item) => item.conversationId));
+    assert.equal(trashed.filter((item) => workIds.has(item.conversationId)).length, 1);
     const decisions = proposal.items.map((item, index) => {
       if (item.suggestedDecision === "delete") {
         // 삭제후보 프로젝트로 옮기는 대화도 표준 제목이어야 한다.
         const newTitle = item.suggestedNewTitle || (isStandard(item.currentTitle) ? undefined : `삭제후보 ${index} — 확인 대기`);
-        return { conversationId: item.conversationId, decision: "keep", ...(newTitle ? { newTitle } : {}), projectName: "삭제후보", trashed: true };
+        return { conversationId: item.conversationId, decision: "keep", ...(newTitle ? { newTitle } : {}), projectName: workIds.has(item.conversationId) ? "삭제후보(work)" : "삭제후보", trashed: true };
       }
       return { conversationId: item.conversationId, decision: "keep", newTitle: item.suggestedNewTitle || item.currentTitle, projectName: item.suggestedProjectName || "" };
     });
@@ -226,6 +259,7 @@ test("delete candidates move to the trash project with standard titles and are l
 
     let session = await dev.get("/maintenance/session");
     assert.equal(session.trash.project, "삭제후보");
+    assert.deepEqual([...session.trash.projects].sort(), ["삭제후보", "삭제후보(work)"]);
     assert.equal(session.trash.count, trashed.length);
     assert.equal(session.trash.oldestDays, 0);
     const listing = await dev.get("/maintenance/trash");

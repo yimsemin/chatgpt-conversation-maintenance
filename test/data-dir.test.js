@@ -26,21 +26,24 @@ test("the data directory follows the default, config, then explicit override", a
 
 test("the trash project defaults to an automatic project and can be fixed by name or turned off", async () => {
   await withTemp("data-dir-", (root) => {
-    assert.deepEqual(configuredTrash(root), { mode: "auto", name: DEFAULT_TRASH_PROJECT });
+    const auto = { mode: "auto", name: DEFAULT_TRASH_PROJECT, separateWork: false };
+    assert.deepEqual(configuredTrash(root), auto);
     mkdirSync(join(root, ".local"));
     const write = (trash) => writeFileSync(join(root, ".local", "config.json"), JSON.stringify({ trash }));
     write({ mode: "fixed", name: "  ♻️ 삭제후보  " });
-    assert.deepEqual(configuredTrash(root), { mode: "fixed", name: "♻️ 삭제후보" });
+    assert.deepEqual(configuredTrash(root), { mode: "fixed", name: "♻️ 삭제후보", separateWork: false });
     write({ mode: "none" });
-    assert.deepEqual(configuredTrash(root), { mode: "none", name: "" });
+    assert.deepEqual(configuredTrash(root), { mode: "none", name: "", separateWork: false });
     write({ mode: "auto", name: "무시됨" });
-    assert.deepEqual(configuredTrash(root), { mode: "auto", name: DEFAULT_TRASH_PROJECT });
+    assert.deepEqual(configuredTrash(root), auto);
     // 이름이 없거나 주소·ID·너무 긴 값이면 정해 둔 프로젝트로 인정하지 않고 기본값으로 돌아간다.
     for (const name of [undefined, "", "https://chatgpt.com/g/g-p-0123456789abcdef0123456789abcdef/project", "g-p-0123456789abcdef0123456789abcdef", "x".repeat(101)]) {
       write({ mode: "fixed", name });
-      assert.deepEqual(configuredTrash(root), { mode: "auto", name: DEFAULT_TRASH_PROJECT });
+      assert.deepEqual(configuredTrash(root), auto);
     }
+    write({ separateWork: true });
+    assert.deepEqual(configuredTrash(root), { ...auto, separateWork: true });
     write({ mode: "bogus" });
-    assert.deepEqual(configuredTrash(root), { mode: "auto", name: DEFAULT_TRASH_PROJECT });
+    assert.deepEqual(configuredTrash(root), auto);
   });
 });

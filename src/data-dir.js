@@ -26,20 +26,23 @@ export function configuredDataDir(appRoot = MODULE_ROOT) {
 //   auto  (기본) 이름이 DEFAULT_TRASH_PROJECT 인 삭제후보 프로젝트로 옮긴다. 없으면 새로 만든다.
 //   fixed        name 으로 정한 프로젝트로 옮긴다. 그 프로젝트가 없으면 auto 와 같이 기본 이름의 삭제후보 프로젝트를 새로 만들어 옮긴다.
 //   none         프로젝트로 옮기지 않고 삭제후보 표시만 한다(이미 프로젝트 안에 있는 대화는 API로 뺄 수 없어 직접 빼야 한다).
+// "separateWork": true 면 삭제후보 중 Work 대화를 이름 끝에 (work)를 붙인 프로젝트로 따로 옮긴다(기본 꺼짐).
 // 프로젝트 주소·ID는 받지 않고 이름만 쓴다.
 export const DEFAULT_TRASH_PROJECT = translate(fallbackLocale, "common.trashProject");
 const TRASH_MODES = ["auto", "fixed", "none"];
 
 export function configuredTrash(appRoot = MODULE_ROOT, defaultName = DEFAULT_TRASH_PROJECT) {
-  const fallback = { mode: "auto", name: defaultName };
+  let fallback = { mode: "auto", name: defaultName, separateWork: false };
   try {
     const trash = JSON.parse(readFileSync(join(appRoot, ".local", "config.json"), "utf8"))?.trash;
+    const separateWork = trash?.separateWork === true;
+    fallback = { ...fallback, separateWork };
     if (!trash || !TRASH_MODES.includes(trash.mode)) return fallback;
-    if (trash.mode === "none") return { mode: "none", name: "" };
+    if (trash.mode === "none") return { mode: "none", name: "", separateWork };
     if (trash.mode === "auto") return fallback;
     const name = typeof trash.name === "string" ? trash.name.trim() : "";
     if (!name || name.length > 100 || /^https?:|g-p-/i.test(name)) return fallback;
-    return { mode: "fixed", name };
+    return { mode: "fixed", name, separateWork };
   } catch {}
   return fallback;
 }

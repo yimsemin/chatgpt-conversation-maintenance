@@ -38,6 +38,8 @@ export function validateClassificationProposals(inventoryPath, proposalPath, { p
   const inventory = readJson(inventoryPath, "Inventory");
   const proposal = pastedProposal ?? readJson(proposalPath, "Classification proposals");
   const options = readProposalOptions(dirname(inventoryPath));
+  // Work 대화 골라내기는 대화를 옮기기만 하고 제목은 다루지 않는다.
+  const titlesUntouched = inventory?.source?.scope?.kind === "work";
   const inventoryDigest = sha256(inventoryRaw);
 
   assert(inventory?.version === 1 && inventory.kind === "conversation-maintenance-inventory",
@@ -135,18 +137,18 @@ export function validateClassificationProposals(inventoryPath, proposalPath, { p
     assert(suggestedTitle === undefined || suggestedTitle === null || nonEmptyString(suggestedTitle),
       `${label}.suggestedNewTitle is invalid`);
     const finalTitle = suggestedTitle || source.title;
-    assert(isNormalizedTitle(finalTitle),
+    assert(titlesUntouched || isNormalizedTitle(finalTitle),
       `${label} must preserve or suggest the exact "topic — work/result" title form`);
     if (suggestedTitle === source.title) {
       warnings.push(`${item.conversationId}: suggestedNewTitle repeats the current title; use null`);
     }
     const length = titleLength(finalTitle);
-    if (length < 15 || length > 35) {
+    if (!titlesUntouched && (length < 15 || length > 35)) {
       warnings.push(`${item.conversationId}: final title length ${length} is outside the recommended 15-35 characters`);
     }
     finalTitles.set(item.conversationId, finalTitle);
     const finalProject = item.suggestedProjectName || source.projectName || null;
-    if (repeatsProjectName(finalTitle, finalProject)) {
+    if (!titlesUntouched && repeatsProjectName(finalTitle, finalProject)) {
       warnings.push(`${item.conversationId}: title repeats its project name "${finalProject}"; describe what distinguishes the conversation inside the project`);
     }
 

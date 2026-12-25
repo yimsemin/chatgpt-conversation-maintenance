@@ -4,7 +4,7 @@ import { withTemp } from "./support/tmp.js";
 
 import { projectIdFromLink } from "../src/project-link.js";
 import { readKnownProjects, writeKnownProjects } from "../src/known-projects.js";
-import { addTrashed, readTrash, removeTrashed } from "../src/trash.js";
+import { addTrashed, readTrash, refreshTrashed } from "../src/trash.js";
 import { fakeProjectId } from "./support/fake-chatgpt.js";
 
 test("trashed conversations are remembered with their reason and can be released", async () => {
@@ -20,8 +20,11 @@ test("trashed conversations are remembered with their reason and can be released
     assert.equal(trash.items[0].trashedAt, "2026-09-25T00:00:00.000Z");
     addTrashed(dir, { project: "재테크", items: [{ conversationId: "a", title: "가 — 결과", fromProject: "취미", reason: "다시", intendedTarget: null }] });
     assert.equal(readTrash(dir).items.length, 2);
-    trash = removeTrashed(dir, ["a"]);
+    // 확인한 대화만 맞춘다: 없어졌으면 빼고, 삭제후보 프로젝트 사이의 이동은 따라간다.
+    trash = refreshTrashed(dir, new Map(), new Set(["a"]));
     assert.deepEqual(trash.items.map((item) => item.conversationId), ["b"]);
+    trash = refreshTrashed(dir, new Map([["b", { title: "나 — 새 결과", project: "재테크(work)" }]]));
+    assert.deepEqual(trash.items.map(({ title, project }) => ({ title, project })), [{ title: "나 — 새 결과", project: "재테크(work)" }]);
   });
 });
 

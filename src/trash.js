@@ -20,13 +20,20 @@ export function readTrash(dataDir) {
 
 const write = (dataDir, value) => writeJsonAtomic(pathOf(dataDir), value);
 
+// 삭제후보가 실제로 들어 있는 프로젝트. Work 대화는 따로 모으므로 항목마다 다를 수 있고, 항목에 기록이 없으면 기본 프로젝트다.
+export const trashProjectOf = (trash, item) => item.project || trash.project;
+
+export function trashProjects(trash) {
+  return [...new Set(trash.items.map((item) => trashProjectOf(trash, item)))];
+}
+
 export function assertTrashProject(current, project) {
   if (current.items.length && current.project !== project) {
     throw localizedError(message("error.trashProjectConflict", { project: current.project }));
   }
 }
 
-// items: [{conversationId, title, fromProject, reason, intendedTarget, backupFile, backupSha256}]
+// items: [{conversationId, title, project, fromProject, reason, intendedTarget, backupFile, backupSha256}]
 export function addTrashed(dataDir, { project, items, now = () => new Date() }) {
   const current = readTrash(dataDir);
   if (items.length === 0) return current;
@@ -40,20 +47,19 @@ export function addTrashed(dataDir, { project, items, now = () => new Date() }) 
   return next;
 }
 
-// ChatGPT에서 다시 읽은 지금 상태(id -> 제목)에 목록을 맞춘다: 없어진 대화는 빼고, 직접 바꾼 제목은 따라간다.
-export function refreshTrashed(dataDir, titles) {
+// 삭제후보 프로젝트의 지금 대화(id -> {title, project})에 목록을 맞춘다: 없어진 대화는 빼고, 바뀐 제목과 삭제후보 프로젝트 사이의 이동은 따라간다.
+// checkedIds 를 주면 그 대화만 맞추고 나머지는 그대로 둔다.
+export function refreshTrashed(dataDir, present, checkedIds = null) {
   const current = readTrash(dataDir);
-  const items = current.items.filter((item) => titles.has(item.conversationId))
-    .map((item) => ({ ...item, title: titles.get(item.conversationId) || item.title }));
+  const checked = (item) => !checkedIds || checkedIds.has(item.conversationId);
+  if (!current.items.some(checked)) return current;
+  const items = current.items.filter((item) => !checked(item) || present.has(item.conversationId))
+    .map((item) => {
+      if (!checked(item)) return item;
+      const { title, project } = present.get(item.conversationId);
+      return { ...item, title: title || item.title, project };
+    });
   const next = { ...current, items };
-  write(dataDir, next);
-  return next;
-}
-
-export function removeTrashed(dataDir, ids) {
-  const drop = new Set(ids);
-  const current = readTrash(dataDir);
-  const next = { ...current, items: current.items.filter((item) => !drop.has(item.conversationId)) };
   write(dataDir, next);
   return next;
 }
