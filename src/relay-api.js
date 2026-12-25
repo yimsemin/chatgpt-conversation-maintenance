@@ -17,6 +17,7 @@ export function createRelayBroker({ timeoutMs = 90000, livenessMs = 120000, stuc
   const pending = new Map();
   let clientId = null;
   let lastSeenAt = 0;
+  let outdatedAt = null;
   const health = { lastResultAt: 0, lastStatus: null, consecutiveFailures: 0, timeouts: 0 };
 
   function connect(id) {
@@ -38,9 +39,13 @@ export function createRelayBroker({ timeoutMs = 90000, livenessMs = 120000, stuc
     }
     clientId = id;
     lastSeenAt = now();
+    outdatedAt = null;
     trace.record("connect", { clientId: id });
     return { connected: true };
   }
+  // 앱을 업데이트하기 전에 열어 둔 정리 창은 옛 버전으로 계속 연결을 시도하고, 옛 북마클릿은 그 창을 앞으로 가져오기만 한다.
+  // 그 화면도 서버가 주는 연결 상태를 보여 주므로, 거절한 사실을 상태에 남겨 다시 설치하라고 안내한다(2026-12-25 재현).
+  function refuseOutdated() { outdatedAt = now(); }
   function request(operation, signal) {
     // 검증 실패는 다시 시도해도 절대 통과하지 않는다. retryable 표시를 빼먹으면
     // 지수 백오프에 들어가 HTTP 상태 없는 [retry] 가 반복된다(r9 에서 실제로 발생).
@@ -149,6 +154,7 @@ export function createRelayBroker({ timeoutMs = 90000, livenessMs = 120000, stuc
     const connected = Boolean(clientId && now() - lastSeenAt <= livenessMs);
     return {
       connected,
+      outdated: !connected && outdatedAt !== null && now() - outdatedAt <= livenessMs,
       pending: pending.size,
       lastSeenAgoMs: lastSeenAt ? now() - lastSeenAt : null,
       lastResultAgoMs: health.lastResultAt ? now() - health.lastResultAt : null,
@@ -157,7 +163,7 @@ export function createRelayBroker({ timeoutMs = 90000, livenessMs = 120000, stuc
       timeouts: health.timeouts,
     };
   }
-  return { connect, request, next, complete, disconnect, status, trace };
+  return { connect, refuseOutdated, request, next, complete, disconnect, status, trace };
 }
 
 // 읽기 요청 간격을 429 이력에 맞춰 조절한다. 성공이 이어지면 간격이 min 쪽으로 줄고, 429 를 만나면

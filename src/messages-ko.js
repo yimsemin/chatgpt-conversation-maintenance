@@ -143,7 +143,7 @@ export const messages = Object.freeze({
   "bookmarklet.back": "← 대화 정리 화면으로",
   "bookmarklet.connected": "‘대화 정리’ 창이 새로 열리고 오른쪽 위가 “ChatGPT 연결됨”으로 바뀝니다. <strong>정리 작업은 이 창 하나에서 합니다.</strong> 이 창은 ChatGPT와의 연결도 맡으니 <strong>정리가 끝날 때까지 이 창과 원래 ChatGPT 탭을 닫거나 최소화하지 마세요.</strong>",
   "bookmarklet.heading": "ChatGPT 연결",
-  "bookmarklet.install": "브라우저의 북마크바를 표시한 뒤, 아래 <strong>ChatGPT → 대화 정리</strong> 버튼을 북마크바로 드래그하세요. 이전에 ‘ChatGPT → 유지관리’ 이름으로 만든 북마크가 있으면 지우고 새로 등록하세요.",
+  "bookmarklet.install": "브라우저의 북마크바를 표시한 뒤, 아래 <strong>ChatGPT → 대화 정리</strong> 버튼을 북마크바로 드래그하세요. 전에 등록한 북마클릿이 있으면 북마크바에서 지우세요.",
   "bookmarklet.intro": "북마클릿이 로컬 앱과 로그인한 ChatGPT 탭을 연결합니다.",
   "bookmarklet.name": "ChatGPT → 대화 정리",
   "bookmarklet.popup": "브라우저가 정리 창을 막았습니다. chatgpt.com의 팝업을 허용한 뒤 북마크를 다시 누르세요.",

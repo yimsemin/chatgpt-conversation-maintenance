@@ -143,7 +143,7 @@ export const messages = Object.freeze({
   "bookmarklet.back": "← Back to Conversation Cleanup",
   "bookmarklet.connected": "When the cleanup window shows <strong>ChatGPT connected</strong>, you’re ready. Use that window to start the cleanup. Keep both windows open and visible until it finishes.",
   "bookmarklet.heading": "Connect to ChatGPT",
-  "bookmarklet.install": "Show your browser’s bookmarks bar, then drag the <strong>ChatGPT → Conversation Cleanup</strong> button below onto it.",
+  "bookmarklet.install": "Show your browser’s bookmarks bar, then drag the <strong>ChatGPT → Conversation Cleanup</strong> button below onto it. If you added this bookmarklet before, delete the old one.",
   "bookmarklet.intro": "The bookmarklet connects the local app to your signed-in ChatGPT tab.",
   "bookmarklet.name": "ChatGPT → Conversation Cleanup",
   "bookmarklet.popup": "The browser blocked the cleanup window. Allow pop-ups for chatgpt.com and click the bookmark again.",

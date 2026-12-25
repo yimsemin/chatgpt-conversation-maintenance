@@ -42,7 +42,8 @@ function render() {
   const connecting = isRelayOwnerWindow() && s && !s.relay?.connected && Date.now() - BOOTED_AT < 20000;
   // 연결이 정상일 때 선택적 갱신을 안내하고, 지연이나 불안정 상태에서는 연결 안내를 표시한다.
   const softUpdate = S.relayLocal?.updateAvailable === true && s?.relay?.level === "ok";
-  const relay = connecting ? { level: "warn", label: t("app.connectingChatgpt"), hint: "" } : outdated ? { level: "bad", label: t("app.bookmarkletOutdated"), hint: t("app.bookmarkletOutdatedHint") }
+  const relay = outdated ? { level: "bad", label: t("app.bookmarkletOutdated"), hint: t("app.bookmarkletOutdatedHint") }
+    : connecting ? { level: "warn", label: t("app.connectingChatgpt"), hint: "" }
     : softUpdate ? { ...s.relay, hint: t("app.bookmarkletUpdateAvailable") }
     : s?.relay || (reachable ? { level: "warn", label: t("app.serverError"), hint: "" }
       : { level: "bad", label: t("app.noServerResponse"), hint: t("app.checkServerRunning") });
@@ -72,7 +73,7 @@ function render() {
   const step = currentStep();
   // 연결 여부로 내용이 달라지는 화면만 연결이 바뀔 때 다시 만든다. 나머지는 고르거나 적던 내용이 사라지지 않게 버튼만 맞춘다.
   const connected = Boolean(s?.relay?.connected);
-  const key = `${step}:${step === "scan" || step === "apply" ? connected : ""}:${s?.run?.id || ""}:${s?.run?.hasProposal}:${s?.job?.id || ""}:${s?.report?.finishedAt || ""}:${s?.knownProjects?.updatedAt || ""}`;
+  const key = `${step}:${Boolean(s)}:${step === "scan" || step === "apply" ? connected : ""}:${s?.run?.id || ""}:${s?.run?.hasProposal}:${s?.job?.id || ""}:${s?.report?.finishedAt || ""}:${s?.knownProjects?.updatedAt || ""}`;
   if (key !== S.panelKey) { S.panelKey = key; S.live = []; buildPanel(step); }
   for (const update of S.live) update();
   for (const button of $("panel").querySelectorAll("[data-needs-relay]")) button.disabled = !connected;

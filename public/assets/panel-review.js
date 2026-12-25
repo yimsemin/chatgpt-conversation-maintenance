@@ -145,7 +145,7 @@ function drawReview() {
   syncApplyBar();
 }
 
-const relayDownReason = () => t(S.relayLocal?.needsUpdate ? "app.bookmarkletOutdated" : "review.relayDown");
+const relayDownReason = () => t(S.relayLocal?.needsUpdate || S.session?.relay?.outdated ? "app.bookmarkletOutdated" : "review.relayDown");
 
 // 적용 버튼과 막힌 이유를 지금 상태(연결 여부 포함)에 맞춘다. 화면이 갱신될 때마다 부른다.
 function syncApplyBar() {

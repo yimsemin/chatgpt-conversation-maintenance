@@ -3,6 +3,8 @@ import test from "node:test";
 import { createPacer, createRelayApi, createRelayBroker } from "../src/relay-api.js";
 import { createRelayTrace } from "../src/relay-trace.js";
 import { RELAY_VERSION } from "../src/app-version.js";
+import { translate } from "../src/i18n.js";
+import { describeRelay } from "../src/session.js";
 import { validateRelayVersion } from "../src/remote-relay.js";
 
 test("relay adapter preserves no-retry semantics for ambiguous writes", async () => {
@@ -227,4 +229,13 @@ test("relay connection accepts the same major.minor and rejects anything else", 
   assert.throws(() => validateRelayVersion(`relay-${major}.${Number(minor) + 1}.0`), /version mismatch/);
   assert.throws(() => validateRelayVersion("relay-0.0.1"), /version mismatch/);
   assert.throws(() => validateRelayVersion(undefined), /version mismatch/);
+
+  // 2026-12-25: 업데이트 전에 열어 둔 정리 창에 "연결 끊김"만 보여, 옛 북마클릿을 눌러도 빠져나올 수 없었다.
+  const broker = createRelayBroker();
+  assert.equal(broker.status().outdated, false);
+  broker.refuseOutdated();
+  assert.equal(describeRelay(broker.status(), "en").label, translate("en", "app.bookmarkletOutdated"));
+  broker.connect("11111111-2222-4333-8444-555555555555");
+  assert.equal(broker.status().outdated, false);
+  assert.equal(describeRelay(broker.status(), "en").level, "ok");
 });
