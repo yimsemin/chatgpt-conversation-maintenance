@@ -42,7 +42,8 @@ function render() {
   const connecting = isRelayOwnerWindow() && s && !s.relay?.connected && Date.now() - BOOTED_AT < 20000;
   // 연결이 정상일 때 선택적 갱신을 안내하고, 지연이나 불안정 상태에서는 연결 안내를 표시한다.
   const softUpdate = S.relayLocal?.updateAvailable === true && s?.relay?.level === "ok";
-  const relay = connecting ? { level: "warn", label: t("app.connectingChatgpt"), hint: "" } : outdated ? { level: "bad", label: t("app.bookmarkletOutdated"), hint: t("app.bookmarkletOutdatedHint") }
+  const relay = outdated ? { level: "bad", label: t("app.bookmarkletOutdated"), hint: t("app.bookmarkletOutdatedHint") }
+    : connecting ? { level: "warn", label: t("app.connectingChatgpt"), hint: "" }
     : softUpdate ? { ...s.relay, hint: t("app.bookmarkletUpdateAvailable") }
     : s?.relay || (reachable ? { level: "warn", label: t("app.serverError"), hint: "" }
       : { level: "bad", label: t("app.noServerResponse"), hint: t("app.checkServerRunning") });
@@ -72,7 +73,7 @@ function render() {
   const step = currentStep();
   // 연결 여부로 내용이 달라지는 화면만 연결이 바뀔 때 다시 만든다. 나머지는 고르거나 적던 내용이 사라지지 않게 버튼만 맞춘다.
   const connected = Boolean(s?.relay?.connected);
-  const key = `${step}:${step === "scan" || step === "apply" ? connected : ""}:${s?.run?.id || ""}:${s?.run?.hasProposal}:${s?.job?.id || ""}:${s?.report?.finishedAt || ""}:${s?.knownProjects?.updatedAt || ""}`;
+  const key = `${step}:${Boolean(s)}:${step === "scan" || step === "apply" ? connected : ""}:${s?.run?.id || ""}:${s?.run?.hasProposal}:${s?.job?.id || ""}:${s?.report?.finishedAt || ""}:${s?.knownProjects?.updatedAt || ""}`;
   if (key !== S.panelKey) { S.panelKey = key; S.live = []; buildPanel(step); }
   for (const update of S.live) update();
   for (const button of $("panel").querySelectorAll("[data-needs-relay]")) button.disabled = !connected;
@@ -169,18 +170,18 @@ function renderNow() {
       : t(job.task === "projects" ? "app.readingProjects" : job.task === "trash" ? "app.readingTrash" : "app.collectingTitle");
     sub = job.progress ? `${progressLabel(job.progress)}${job.progress.etaSeconds ? t("app.about.remaining", { remaining: duration(job.progress.etaSeconds) }) : ""}` : t("app.please.wait");
   } else if (step === "trash") {
-    headline = t("app.reviewTrash"); sub = t("app.trashDeleteOrRestore", { project: s.trash?.project || "?" });
+    headline = t("app.reviewTrash"); sub = t("app.trashDeleteOrRestore", { project: s.trash?.projects?.join(", ") || "?" });
     action = h("button", { class: "btn ghost", type: "button", onclick: () => { S.view = null; S.panelKey = ""; render(); } }, t("app.back"));
   } else if (step === "scan") {
     const allClear = s.run?.phase === "complete" && s.run.candidates === 0 && !s.run.hasReport;
-    headline = allClear ? t("app.nothingToClean") : t("app.chooseScope");
+    headline = allClear ? t(s.run.scope?.kind === "work" ? "app.noWorkToMove" : "app.nothingToClean") : t("app.chooseScope");
     sub = s.run ? t("app.last.collection", { when: when(s.run.updatedAt) }) : t("app.noCollectionHistory");
     if (s.report) action = h("button", { class: "btn ghost", type: "button", onclick: () => { S.forceStep = "result"; S.panelKey = ""; render(); } }, t("app.lastResult"));
   } else if (step === "proposal") {
     headline = t("app.needsClassification", { count: s.run?.candidates ?? "?" }); sub = t("app.collectedAskAgent", { scope: scopeLabel(s.run?.scope), when: when(s.run?.updatedAt) });
     action = restartButton();
   } else if (step === "review") {
-    headline = t("app.reviewProposal"); sub = t("app.candidates.collected", { scope: scopeLabel(s.run?.scope), count: s.run?.candidates ?? "?", when: when(s.run?.updatedAt) });
+    headline = t(s.run?.scope?.kind === "work" ? "app.reviewWork" : "app.reviewProposal"); sub = t("app.candidates.collected", { scope: scopeLabel(s.run?.scope), count: s.run?.candidates ?? "?", when: when(s.run?.updatedAt) });
     action = restartButton();
   } else if (step === "apply") {
     headline = t(s.run?.applyStarted ? "app.applyUnfinished" : "scan.readyToApply");
@@ -286,10 +287,11 @@ async function boot() {
   loadScope();
   // 삭제후보 처리 방식의 기본값은 설정 파일(.local/config.json)에서 오고, 화면에서 고른 값이 있으면 그것이 우선한다.
   S.trashDefault = config.trash?.defaultName || t("common.trashProject");
-  S.trash = { mode: config.trash?.mode || "auto", name: config.trash?.name || S.trashDefault, permanent: false };
+  S.trash = { mode: config.trash?.mode || "auto", name: config.trash?.name || S.trashDefault, separateWork: config.trash?.separateWork === true, permanent: false };
   try {
     const saved = JSON.parse(localStorage.getItem("app_trash") || "null");
-    if (saved && ["auto", "fixed", "none"].includes(saved.mode)) S.trash = { ...S.trash, mode: saved.mode, ...(saved.name ? { name: saved.name } : {}) };
+    if (saved && ["auto", "fixed", "none"].includes(saved.mode)) S.trash = { ...S.trash, mode: saved.mode, ...(saved.name ? { name: saved.name } : {}),
+      ...(typeof saved.separateWork === "boolean" ? { separateWork: saved.separateWork } : {}) };
   } catch {}
   // 북마클릿이 연 창은 연결만 맡는다. 작업 화면을 둘로 나누면 어디서 눌러야 할지 헷갈리고 동시에 두 곳에서 작업을 시작할 수 있다.
   initChangelog();

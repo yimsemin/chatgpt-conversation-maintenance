@@ -25,7 +25,6 @@ export function runFiles(runDir) {
     report: join(runDir, "report.json"),
     reportMarkdown: join(runDir, "report.md"),
     trashMeta: join(runDir, "trash-meta.json"),
-    followUp: join(runDir, "followup.json"),
     afterCatalog: join(runDir, "after-catalog.json"),
   };
 }

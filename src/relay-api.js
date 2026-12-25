@@ -17,6 +17,7 @@ export function createRelayBroker({ timeoutMs = 90000, livenessMs = 120000, stuc
   const pending = new Map();
   let clientId = null;
   let lastSeenAt = 0;
+  let outdatedAt = null;
   const health = { lastResultAt: 0, lastStatus: null, consecutiveFailures: 0, timeouts: 0 };
 
   function connect(id) {
@@ -38,9 +39,13 @@ export function createRelayBroker({ timeoutMs = 90000, livenessMs = 120000, stuc
     }
     clientId = id;
     lastSeenAt = now();
+    outdatedAt = null;
     trace.record("connect", { clientId: id });
     return { connected: true };
   }
+  // 앱을 업데이트하기 전에 열어 둔 정리 창은 옛 버전으로 계속 연결을 시도하고, 옛 북마클릿은 그 창을 앞으로 가져오기만 한다.
+  // 그 화면도 서버가 주는 연결 상태를 보여 주므로, 거절한 사실을 상태에 남겨 다시 설치하라고 안내한다(2026-12-25 재현).
+  function refuseOutdated() { outdatedAt = now(); }
   function request(operation, signal) {
     // 검증 실패는 다시 시도해도 절대 통과하지 않는다. retryable 표시를 빼먹으면
     // 지수 백오프에 들어가 HTTP 상태 없는 [retry] 가 반복된다(r9 에서 실제로 발생).
@@ -149,6 +154,7 @@ export function createRelayBroker({ timeoutMs = 90000, livenessMs = 120000, stuc
     const connected = Boolean(clientId && now() - lastSeenAt <= livenessMs);
     return {
       connected,
+      outdated: !connected && outdatedAt !== null && now() - outdatedAt <= livenessMs,
       pending: pending.size,
       lastSeenAgoMs: lastSeenAt ? now() - lastSeenAt : null,
       lastResultAgoMs: health.lastResultAt ? now() - health.lastResultAt : null,
@@ -157,7 +163,7 @@ export function createRelayBroker({ timeoutMs = 90000, livenessMs = 120000, stuc
       timeouts: health.timeouts,
     };
   }
-  return { connect, request, next, complete, disconnect, status, trace };
+  return { connect, refuseOutdated, request, next, complete, disconnect, status, trace };
 }
 
 // 읽기 요청 간격을 429 이력에 맞춰 조절한다. 성공이 이어지면 간격이 min 쪽으로 줄고, 429 를 만나면
@@ -173,6 +179,14 @@ export function createPacer({ min = 300, start = 600, max = 4000, now = () => Da
     success() { delay = Math.max(min, delay * 0.92); },
     throttled() { delay = Math.min(max, Math.max(delay, min) * 2); },
   };
+}
+
+// 서버가 알려 준 대기 시간(Retry-After: 초 또는 날짜)을 ms 로 읽는다. 알 수 없으면 0, 비정상적으로 길면 1시간으로 제한한다.
+const RETRY_AFTER_MAX_MS = 60 * 60 * 1000;
+function retryAfterMs(value, nowMs) {
+  if (!value) return 0;
+  const ms = /^\d+$/.test(value.trim()) ? Number(value) * 1000 : Date.parse(value) - nowMs;
+  return Number.isFinite(ms) ? Math.min(Math.max(0, ms), RETRY_AFTER_MAX_MS) : 0;
 }
 
 export function createRelayApi({ broker, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -211,6 +225,10 @@ export function createRelayApi({ broker, sleep = (ms) => new Promise((resolve) =
         metrics.retries++; metrics.retryWaitMs += waitMs; onRetry({ type: "network", attempt: attempt + 1, waitMs });
         await sleep(waitMs); continue;
       }
+      const serverWaitMs = retryAfterMs(result.retryAfter, now());
+      const coolDown = (ms) => { cooldownUntil = Math.max(cooldownUntil, now() + ms); pacer?.coolDown(ms); };
+      // 재시도하지 않는 요청이 제한에 걸려도 다음 요청은 서버가 알려 준 시간만큼 기다린다.
+      if (result.status === 429 && serverWaitMs) coolDown(serverWaitMs);
       if (result.status === 429) pacer?.throttled();
       else if (result.ok) pacer?.success();
       if (!(RETRYABLE.has(result.status) || (result.status === 599 && READ_OPS.has(op))) || attempt === retryLimit) {
@@ -219,9 +237,9 @@ export function createRelayApi({ broker, sleep = (ms) => new Promise((resolve) =
         if (delay) { metrics.pacingWaitMs += delay; await sleep(delay); }
         return result;
       }
-      const waitMs = Math.min(backoffBaseMs * (2 ** attempt), backoffCapMs);
+      const waitMs = Math.max(serverWaitMs, Math.min(backoffBaseMs * (2 ** attempt), backoffCapMs));
       metrics.retries++; metrics.retryWaitMs += waitMs;
-      if (result.status === 429) { metrics.rateLimits++; cooldownUntil = Math.max(cooldownUntil, now() + waitMs); pacer?.coolDown(waitMs); }
+      if (result.status === 429) { metrics.rateLimits++; coolDown(waitMs); }
       onRetry({ type: "http", status: result.status, attempt: attempt + 1, waitMs });
       await sleep(waitMs);
     }

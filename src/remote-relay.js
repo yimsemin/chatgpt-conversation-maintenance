@@ -49,7 +49,8 @@ export async function handleRemoteRelayRequest(req, res, { readJson, jsonRespons
     }
     if (req.method === "POST" && url.pathname === "/relay/connect") {
       const body = await readJson(req);
-      validateRelayVersion(body.relayVersion);
+      try { validateRelayVersion(body.relayVersion); }
+      catch (error) { relayBroker.refuseOutdated(); throw error; }
       jsonResponse(res, 200, relayBroker.connect(body.clientId));
       return true;
     }

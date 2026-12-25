@@ -21,6 +21,9 @@ export function deriveStep({ activeJobKind = null, phase = "", hasProposal = fal
 // 연결 상태를 사용자가 바로 이해할 문장으로 바꾼다.
 export function describeRelay(status = {}, locale) {
   const t = translator(locale);
+  if (!status.connected && status.outdated) {
+    return { level: "bad", label: t("app.bookmarkletOutdated"), hint: t("app.bookmarkletOutdatedHint") };
+  }
   if (!status.connected) {
     return { level: "bad", label: t("relay.disconnected.label"), hint: t("relay.disconnected.hint") };
   }

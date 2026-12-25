@@ -5,6 +5,7 @@ import { isNormalizedTitle } from "/assets/shared/title-rules.js";
 import { S } from "/assets/state.js";
 import { $, ask, dotted, fill, h } from "/assets/dom.js";
 import { projectIdFromLink } from "/assets/shared/project-link.js";
+import { workProjectName } from "/assets/shared/work-chat.js";
 import { api, copyButton, fail, failPanel, notify, post } from "/assets/net.js";
 import { refreshSession } from "/assets/session-client.js";
 import { skippedCallout, startProjectList } from "/assets/panel-scan.js";
@@ -31,8 +32,11 @@ export async function loadReview() {
   }
 }
 
+const workConversationIds = () => new Set((S.catalog?.conversations || []).filter((item) => item.isWork).map((item) => item.conversationId));
+
 // ignoreSkips: 바뀌는 대화 목록은 "적용 안 함"으로 해제한 항목도 계속 보여 줘야 다시 켤 수 있다.
 function effectiveRows(ignoreSkips = false) {
+  const workIds = workConversationIds();
   const rows = rowsFromProposal(S.proposal, { conversations: [] });
   return rows.map((row) => {
     const o = S.overrides.get(row.conversationId); if (!o) return row;
@@ -48,9 +52,12 @@ function effectiveRows(ignoreSkips = false) {
     if (row.decision !== "delete" || S.trash.permanent) return row;
     // 삭제후보는 곧바로 지우지 않는다. 삭제후보 프로젝트로 옮기거나(기본), 옮기지 않고 표시만 한다. 어느 쪽이든 표준 제목을 갖는다.
     if (S.trash.mode === "none") return { ...row, decision: "keep", project: row.currentProject, marked: true };
-    return { ...row, decision: "keep", project: trashTarget().name, trashed: true };
+    return { ...row, decision: "keep", project: trashProjectFor(workIds.has(row.conversationId)), trashed: true };
   });
 }
+
+// 이번 실행이 Work 대화 골라내기인가(제안을 앱이 만들고 제목은 다루지 않는다).
+const workOnly = () => S.session?.run?.scope?.kind === "work";
 
 // 검토 중 바꾼 내용은 새로고침해도 남도록 실행별로 저장한다.
 const overrideKey = () => `app_overrides_${S.session?.run?.id || ""}`;
@@ -58,7 +65,11 @@ const overrideKey = () => `app_overrides_${S.session?.run?.id || ""}`;
 function saveOverrides() { try { localStorage.setItem(overrideKey(), JSON.stringify([...S.overrides])); } catch {} }
 
 function loadOverrides() {
-  try { S.overrides = new Map(JSON.parse(localStorage.getItem(overrideKey()) || "[]")); } catch { S.overrides = new Map(); }
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(overrideKey()) || "null"); } catch {}
+  // Work 대화 골라내기는 옮기기만 하므로, 표준이 아닌 제목은 처음부터 "현재 제목 유지"를 고른 상태로 연다.
+  S.overrides = new Map(Array.isArray(saved) ? saved : !workOnly() ? []
+    : S.proposal.items.filter((item) => !isNormalizedTitle(item.currentTitle)).map((item) => [item.conversationId, { skipTitle: true }]));
 }
 
 // 화면을 다시 그릴 때 펼침 상태·스크롤·입력 위치를 보존한다(항목 하나를 고칠 때마다 목록이 닫히지 않게).
@@ -126,7 +137,7 @@ function drawReview() {
     section(t("review.low.confidence"), ex.lowConfidence.length, ex.lowConfidence.map((d) => item(d.title, d.why || "", [])), false),
     c.newProjects.length ? section(t("review.projectsToCreate"), c.newProjects.length, c.newProjects.map((n) => item(n, t("review.createdOnApply"), [])), true, "", t("review.projects")) : null,
     ex.manualRemoves.length ? section(t("review.manualRemoveHeading"), ex.manualRemoves.length, ex.manualRemoves.map((m) => item(m.title, t("review.currentProjectManual", { project: m.project }), [])), false) : null,
-    reviseGuide(),
+    workOnly() ? null : reviseGuide(),
     h("div", { class: "row applybar" },
       h("p", { class: "small down", id: "apply-blockers", hidden: true }),
       h("button", { class: "btn", type: "button", id: "apply-button", "aria-describedby": "apply-blockers", onclick: () => confirmApply(summary) }, t("review.apply"))));
@@ -134,7 +145,7 @@ function drawReview() {
   syncApplyBar();
 }
 
-const relayDownReason = () => t(S.relayLocal?.needsUpdate ? "app.bookmarkletOutdated" : "review.relayDown");
+const relayDownReason = () => t(S.relayLocal?.needsUpdate || S.session?.relay?.outdated ? "app.bookmarkletOutdated" : "review.relayDown");
 
 // 적용 버튼과 막힌 이유를 지금 상태(연결 여부 포함)에 맞춘다. 화면이 갱신될 때마다 부른다.
 function syncApplyBar() {
@@ -166,8 +177,11 @@ function trashTarget() {
   return { name: defaultProject, fallback: false };
 }
 
+// 대화 하나를 옮길 삭제후보 프로젝트. 따로 모으기를 켜면 Work 대화는 (work) 프로젝트로 간다.
+const trashProjectFor = (isWork) => (isWork && S.trash.separateWork ? workProjectName(trashTarget().name) : trashTarget().name);
+
 // 삭제후보를 어떻게 다룰지 고른다. 기본은 삭제후보 프로젝트로 옮기는 것이며 영구 삭제는 고급 접힘 안에 있다.
-function saveTrash() { try { localStorage.setItem("app_trash", JSON.stringify({ mode: S.trash.mode, name: S.trash.name })); } catch {} }
+function saveTrash() { try { localStorage.setItem("app_trash", JSON.stringify({ mode: S.trash.mode, name: S.trash.name, separateWork: S.trash.separateWork })); } catch {} }
 
 // 마음에 들지 않을 때: 화면에서 직접 고치거나, 제안 자체를 에이전트에게 고쳐 달라고 요청한다.
 // 요청문의 회색 이탤릭 부분이 사용자가 바꿔 적을 자리다(복사하면 그 문구가 그대로 붙으니 지우고 내용을 적는다).
@@ -226,6 +240,9 @@ function trashControl(candidates) {
       target.fallback ? h("p", { class: "small down", text: S.trash.name ? t("review.projectUnavailable", { project: target.name }) : t("review.noProjectSelected", { project: target.name }) }) : null,
     ] : null,
     h("label", { class: "check" }, radio("none"), t("review.markInPlaceHelp")),
+    mode !== "none" && !S.trash.permanent && workProjectName(target.name) !== target.name
+      ? h("label", { class: "check" }, h("input", { type: "checkbox", "data-fk": "trash:work", checked: S.trash.separateWork ? true : null, onchange: (e) => set({ separateWork: e.target.checked }) }),
+        h("span", {}, t("review.separateWork", { project: workProjectName(target.name) }), h("span", { class: "muted", text: ` — ${t("review.separateWorkNote")}` }))) : null,
     h("details", { "data-key": "permanent-deletion", open: S.trash.permanent || null }, h("summary", { text: t("review.advancedPermanentDeletion") }), h("div", { class: "body" },
       h("label", { class: "check" }, h("input", { type: "checkbox", checked: S.trash.permanent ? true : null, onchange: (e) => set({ permanent: e.target.checked }) }),
         t("review.permanentOptionHelp")))));
@@ -265,6 +282,7 @@ const DEST_KEY = t("review.changesHeading");
 let destFilter = "all"; // all | move | trash | title
 
 function destinationEntries() {
+  const workIds = workConversationIds();
   const entries = [];
   for (const r of effectiveRows(true)) {
     if (r.undecided) continue;
@@ -276,17 +294,17 @@ function destinationEntries() {
     if (kind === "move" && !moving && !renaming && !o?.listed) continue;
     const groupTrash = kind !== "move";
     const changesPlace = groupTrash || moving;
-    entries.push({ conversationId: r.conversationId, title: r.title, from: r.currentProject, kind, to: r.project, groupTrash, moving, renaming, effTitle,
+    entries.push({ conversationId: r.conversationId, title: r.title, from: r.currentProject, kind, to: r.project, isWork: workIds.has(r.conversationId), groupTrash, moving, renaming, effTitle,
       group: groupTrash ? "trash" : moving ? "move" : "title",
       off: Boolean(changesPlace ? o?.skipMove : o?.skipTitle), titleOff: Boolean(o?.skipTitle) });
   }
   return entries;
 }
 
-function trashLabel() {
+function trashLabel(isWork) {
   if (S.trash.permanent) return t("review.deleteOptionPermanent");
   if (S.trash.mode === "none") return t("review.optionMarkInPlace");
-  return t("review.moveToTrash", { project: trashTarget().name });
+  return t("review.moveToTrash", { project: trashProjectFor(isWork) });
 }
 
 // 해제는 대화를 원래 자리·원래 제목 그대로 두는 것이다(해제한 대화는 표준 제목 예외). 다시 켜면 이동·제목 변경이 모두 돌아온다.
@@ -332,7 +350,7 @@ function destinationItem(e) {
     const v = ev.target.value;
     patch(id, v === TRASH_VALUE ? { decision: "delete", project: undefined, skipMove: false, skipTitle: false, listed: true }
       : { decision: "keep", project: v, skipMove: false, skipTitle: false, listed: true });
-  } }, h("option", { value: TRASH_VALUE, text: trashLabel() }), h("option", { value: "", text: t("review.no.project") }),
+  } }, h("option", { value: TRASH_VALUE, text: trashLabel(e.isWork) }), h("option", { value: "", text: t("review.no.project") }),
     ...projectNames().map((n) => h("option", { value: n, text: n })));
   select.value = e.groupTrash ? TRASH_VALUE : (e.to || "");
   const from = e.from || t("review.no.project");
@@ -382,9 +400,10 @@ function projectTable(summary) {
 }
 
 async function confirmApply(summary) {
-  const { delete: deletes, trashed, marked } = summary.totals;
+  const { delete: deletes, marked } = summary.totals;
+  const trashCounts = Map.groupBy(effectiveRows().filter((r) => r.trashed), (r) => r.project);
   const lines = [t("review.applyNote"),
-    trashed ? t("review.moveToTrashSummary", { count: trashed, project: trashTarget().name }) : "",
+    ...[...trashCounts].map(([project, list]) => t("review.moveToTrashSummary", { count: list.length, project })),
     marked ? t("review.markInPlaceSummary", { count: marked }) : ""].filter(Boolean);
   const ok = await ask({ title: summaryHeadline(summary, locale), lines, ok: t("review.applyStart"), ack: deletes ? t("review.confirmPermanent", { count: deletes }) : null });
   if (!ok) return;

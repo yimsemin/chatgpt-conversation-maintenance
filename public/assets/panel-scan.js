@@ -8,7 +8,11 @@ import { refreshSession } from "/assets/session-client.js";
 
 // ---------- step 1: scan ----------
 const SCOPE_KINDS = [["unassigned", t("scan.scopeUnassigned")], ["project", t("scan.scopeProjects")], ["recent", t("scan.scopeRecent")], ["untidy", t("scan.scopeUntidyLong")],
+  ["work", t("scan.scopeWork")],
   ["all", t("scan.allConversationsFull")]];
+
+// 프로젝트를 골라야 하는 범위.
+const needsProjectChoice = (kind) => kind === "project" || kind === "work";
 
 // 프로젝트 없는 대화의 기간 선택지(일). 0 은 기간 제한 없음.
 const UNASSIGNED_WINDOWS = [[14, t("scan.last14")], [30, t("scan.last30")], [0, t("scan.all.time")]];
@@ -40,6 +44,7 @@ const SCOPE_HINTS = {
   project: t("scan.projectScopeNote"),
   recent: t("scan.recentScopeNote"),
   untidy: t("scan.untidyScopeNote"),
+  work: t("scan.workScopeNote"),
   all: t("scan.collectAllNote"),
 };
 
@@ -68,7 +73,7 @@ function scopePicker() {
     S.scope.kind === "recent" ? h("label", { class: "field inline" }, t("scan.last"), days, t("scan.days")) : null);
   // 이 범위는 프로젝트 목록을 읽지 않으므로, 아는 프로젝트가 없으면 AI가 옮길 곳을 제안할 수 없다.
   const needsProjects = S.scope.kind === "unassigned" && !s.knownProjects?.projects?.length;
-  return h("div", { class: "stack" }, line, S.scope.kind === "project" ? projectChooser() : null, h("p", { class: "muted small", text: SCOPE_HINTS[S.scope.kind] }),
+  return h("div", { class: "stack" }, line, needsProjectChoice(S.scope.kind) ? projectChooser() : null, h("p", { class: "muted small", text: SCOPE_HINTS[S.scope.kind] }),
     needsProjects ? h("div", { class: "callout" }, h("p", { text: t("scan.projectsUnknown") }), projectListButton("scan.loadProjectList")) : null);
 }
 
@@ -106,7 +111,7 @@ function projectChooser() {
 // 실행(run)에 기록된 수집 범위를 사람이 읽는 말로.
 export function scopeLabel(scope) {
   if (!scope) return "";
-  if (scope.kind === "project") return t("scan.projects", { projects: scope.projectNames.map((name) => t("common.quoted", { text: name })).join(", ") });
+  if (needsProjectChoice(scope.kind)) return t(scope.kind === "work" ? "scan.projectsWork" : "scan.projects", { projects: scope.projectNames.map((name) => t("common.quoted", { text: name })).join(", ") });
   if (scope.kind === "recent") return t("scan.last.days", { days: scope.days });
   if (scope.kind === "untidy") return t("scan.scopeUntidy");
   if (scope.kind === "all") return t("scan.all.conversations");
@@ -129,7 +134,7 @@ function scanBody() {
   const { kind, projectNames, days, window } = S.scope;
   const skipFailed = skipFailedOn();
   const skipStandardTitles = skipStandardOn();
-  if (kind === "project") return { scope: { kind, projectNames }, skipFailed, skipStandardTitles };
+  if (needsProjectChoice(kind)) return { scope: { kind, projectNames }, skipFailed, skipStandardTitles };
   if (kind === "recent") return { scope: { kind, days }, skipFailed, skipStandardTitles };
   if (kind === "unassigned") return { scope: window ? { kind, days: window } : { kind }, skipFailed, skipStandardTitles };
   return { scope: { kind }, skipFailed, skipStandardTitles };
@@ -148,7 +153,7 @@ export function trashCallout() {
   const trash = S.session.trash;
   if (!trash?.count) return null;
   return h("div", { class: "callout" },
-    h("strong", { text: t("scan.deletion.candidates", { count: trash.count }) }), t("scan.chatgpt.project"), h("b", { text: t("common.quoted", { text: trash.project }) }),
+    h("strong", { text: t("scan.deletion.candidates", { count: trash.count }) }), t("scan.chatgpt.project"), h("b", { text: trash.projects.map((text) => t("common.quoted", { text })).join(", ") }),
     t("scan.trashHint", { oldest: trash.oldestDays ? t("scan.oldestCandidate", { days: trash.oldestDays }) : "" }),
     h("button", { class: "btn ghost", type: "button", onclick: () => { S.view = "trash"; S.panelKey = ""; hooks.render(); } }, t("scan.reviewTrash")));
 }
@@ -166,9 +171,10 @@ export function scanPanel() {
       h("button", { class: "btn ghost", type: "button", onclick: startPartialScan }, t("scan.classifyCollected", { count: s.partialScan.downloaded }))) : null,
     scopePicker(),
     option("app_skip_failed", skipFailedOn(), t("scan.skipFailedOption"), t("scan.skipFailedOffNote")),
-    option("app_skip_standard", skipStandardOn(), t("scan.skipStandardOption"), t("scan.skipKeptTitlesNote")),
+    S.scope.kind === "work" ? null : option("app_skip_standard", skipStandardOn(), t("scan.skipStandardOption"), t("scan.skipKeptTitlesNote")),
     h("div", { class: "row" }, h("button", { class: "btn", type: "button", disabled: !s.relay?.connected, onclick: startScan }, t("scan.collectButton"))),
     last?.standardTitlesExcluded ? h("p", { class: "muted small", text: t("scan.skippedStandardNote", { count: last.standardTitlesExcluded }) }) : null,
+    last?.workChecked != null ? h("p", { class: "muted small", text: t("scan.workCheckedNote", { count: last.workChecked }) }) : null,
     last?.skipped?.length ? skippedCallout(last.skipped) : null,
     !s.relay?.connected ? h("p", { class: "muted small", text: t("scan.connectToCollect") }) : null,
     trashCallout());
@@ -187,8 +193,14 @@ export function applyReadyPanel() {
     } }, t(started ? "review.applyResume" : "review.applyStart"))));
 }
 
+// 다른 화면에서 이 프로젝트들의 Work 대화 골라내기로 넘어온다. 수집은 사용자가 범위를 확인하고 시작한다.
+export function openWorkScope(projectNames) {
+  Object.assign(S.scope, { kind: "work", projectNames }); saveScope();
+  S.view = null; S.forceStep = "scan"; S.panelKey = ""; hooks.render();
+}
+
 export async function startScan() {
-  if (S.scope.kind === "project" && !S.scope.projectNames.length) { notify(t("scan.choose.projects"), t("scan.chooseOneProject")); return; }
+  if (needsProjectChoice(S.scope.kind) && !S.scope.projectNames.length) { notify(t("scan.choose.projects"), t("scan.chooseOneProject")); return; }
   const pending = pendingRun();
   if (pending && !await ask({ title: t("scan.startNewTitle"), lines: [t("scan.replaceCollectionWarning", { scope: scopeLabel(pending.scope), count: pending.candidates ?? "?" })], ok: t("scan.collect.again") })) return;
   if (S.scope.kind === "all" && !await ask({ title: t("scan.collectAllTitle"), lines: [t("scan.collectAllTimeNote")], ok: t("scan.start.collection") })) return;

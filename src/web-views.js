@@ -10,7 +10,7 @@ import { buildClaudePrompt } from "./classification-review.js";
 import { localizedError, message, translate, translator } from "./i18n.js";
 import { classificationCriteria } from "./classification-criteria.js";
 import { validateClassificationProposals } from "./proposal-validation.js";
-import { readTrash } from "./trash.js";
+import { readTrash, trashProjects } from "./trash.js";
 import { findPartialScan } from "./scan.js";
 import { readKnownProjects } from "./known-projects.js";
 import { deriveStep, describeRelay } from "./session.js";
@@ -25,7 +25,7 @@ function trashSummary(dataDir, nowMs = Date.now()) {
   const trash = readTrash(dataDir);
   const times = trash.items.map((item) => Date.parse(item.trashedAt || "")).filter(Number.isFinite);
   return {
-    project: trash.project, count: trash.items.length,
+    project: trash.project, projects: trashProjects(trash), count: trash.items.length,
     oldestDays: times.length ? Math.floor((nowMs - Math.min(...times)) / 86400000) : null,
   };
 }
@@ -49,6 +49,7 @@ export function sessionData(workspace, dataDir, locale) {
       scope: pointer.result?.scope || null,
       skipped: pointer.result?.skipped || [],
       standardTitlesExcluded: pointer.result?.standardTitlesExcluded || 0,
+      workChecked: pointer.result?.workChecked ?? null,
       hasProposal: existsSync(proposalPath),
       proposalOptions: pointer.phase === PHASE.AWAITING_PROPOSAL ? readProposalOptions(pointer.runDir) : null,
       hasDecisions: existsSync(files.decisions),
@@ -173,10 +174,12 @@ export function catalogData(workspace, dataDir) {
   const catalog = readJson(runCatalogPath, message("file.catalog"));
 
   const reasonsById = new Map();
+  const workIds = new Set((catalog.conversations || []).filter((item) => item.isWork).map((item) => item.conversationId));
   if (existsSync(pointer.inventoryPath)) {
     const inventory = readJson(pointer.inventoryPath, message("file.inventory"));
     for (const item of inventory.conversations || []) {
       reasonsById.set(item.conversationId, item.reasons || []);
+      if (item.isWork) workIds.add(item.conversationId);
     }
   }
 
@@ -187,6 +190,7 @@ export function catalogData(workspace, dataDir) {
     createTime: item.createTime ?? null,
     updateTime: item.updateTime ?? null,
     isArchived: item.isArchived === true,
+    isWork: workIds.has(item.conversationId),
     reasons: reasonsById.get(item.conversationId) || [],
   }));
 

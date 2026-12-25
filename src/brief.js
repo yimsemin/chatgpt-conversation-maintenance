@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import { resolveDataDir } from "./data-dir.js";
 import { lockStatus } from "./maintenance-lock.js";
-import { readTrash } from "./trash.js";
+import { readTrash, trashProjects } from "./trash.js";
 import { translator } from "./i18n.js";
 import { proposalOptionInstructions, readProposalOptions } from "./proposal-options.js";
 
@@ -85,7 +85,7 @@ export function buildBrief({ appRoot, dataDir = "", now = () => Date.now() } = {
   return {
     lock: lock.locked ? { device: lock.holder?.device || null, stale: lock.stale } : null,
     run,
-    trash: trash.items.length ? { project: trash.project, count: trash.items.length } : null,
+    trash: trash.items.length ? { projects: trashProjects(trash), count: trash.items.length } : null,
     next: nextAction({ lock, run }),
   };
 }
@@ -95,7 +95,7 @@ export function formatBrief(brief) {
   lines.push(`잠금: ${brief.lock ? `${brief.lock.device || "unknown"}${brief.lock.stale ? " (오래됨)" : ""}` : "없음"}`);
   if (brief.run) {
     const r = brief.run;
-    const scope = r.scope ? ` · 범위 ${r.scope.kind === "project" ? `프로젝트 ${r.scope.projectNames.join(", ")}` : r.scope.kind === "recent" ? `최근 ${r.scope.days}일` : r.scope.kind === "untidy" ? "미정돈" : r.scope.kind === "all" ? "전체" : "프로젝트 없는 대화"}` : "";
+    const scope = r.scope ? ` · 범위 ${r.scope.kind === "project" ? `프로젝트 ${r.scope.projectNames.join(", ")}` : r.scope.kind === "work" ? `프로젝트 ${r.scope.projectNames.join(", ")}의 Work 대화` : r.scope.kind === "recent" ? `최근 ${r.scope.days}일` : r.scope.kind === "untidy" ? "미정돈" : r.scope.kind === "all" ? "전체" : "프로젝트 없는 대화"}` : "";
     lines.push(
       `최근 실행: ${r.runId} · ${r.phase}${scope} · 후보 ${r.candidates ?? "?"}건`
       + ` · 분류안 ${r.hasProposal ? "있음" : "없음"} · 결정 ${r.hasDecisions ? "있음" : "없음"} · 영수증 ${r.receipts}건`,
@@ -103,7 +103,7 @@ export function formatBrief(brief) {
   } else {
     lines.push("최근 실행: 없음");
   }
-  if (brief.trash) lines.push(`삭제후보: ${brief.trash.count}건 (ChatGPT 프로젝트 「${brief.trash.project}」) — 화면의 '삭제후보 확인'에서 사용자가 확정한다`);
+  if (brief.trash) lines.push(`삭제후보: ${brief.trash.count}건 (ChatGPT 프로젝트 ${brief.trash.projects.map((name) => `「${name}」`).join(", ")}) — 화면의 '삭제후보 확인'에서 사용자가 확정한다`);
   for (const instruction of proposalOptionInstructions(brief.run?.proposalOptions, "ko")) lines.push(instruction);
   lines.push(`다음: [${brief.next.actor === "agent" ? "에이전트" : "사용자"}] ${brief.next.text}`);
   return lines.join("\n");

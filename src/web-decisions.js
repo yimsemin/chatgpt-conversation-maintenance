@@ -9,7 +9,8 @@ import { sha256 } from "./content-hash.js";
 import { runsDir } from "./data-dir.js";
 import { compileReviewedDecisions } from "./decision-compile.js";
 import { isNormalizedTitle } from "./title-rules.js";
-import { assertTrashProject, readTrash } from "./trash.js";
+import { assertTrashProject, readTrash, trashProjectOf } from "./trash.js";
+import { workProjectName } from "./work-chat.js";
 import { readPointer, runId, writePointer } from "./web-common.js";
 import { readKnownProjects } from "./known-projects.js";
 import { readJson, writeJsonAtomic } from "./fs-json.js";
@@ -96,10 +97,10 @@ function writeTrashMeta(pointer, inventory, decisions, trash) {
     const decision = decisionById.get(entry.conversationId);
     const source = inventoryById.get(entry.conversationId);
     assert(decision && source, message("error.trashTargetMissing"));
-    assert(decision.decision === "keep" && decision.projectName === trash.project,
+    assert(decision.decision === "keep" && [trash.project, workProjectName(trash.project)].includes(decision.projectName),
       message("error.trashTargetProject"));
     items.push({
-      conversationId: entry.conversationId, title: decision.newTitle || source.title, fromProject: source.projectName || null,
+      conversationId: entry.conversationId, title: decision.newTitle || source.title, project: decision.projectName, fromProject: source.projectName || null,
       reason: String(entry.reason || "").slice(0, 200), intendedTarget: entry.intendedTarget ?? null, record: source,
     });
   }
@@ -135,23 +136,24 @@ export function prepareTrashFollowUp(workspace, dataDir, inputs) {
     const trashed = trashedById.get(input.conversationId);
     assert(trashed, message("error.trashItemMissing"));
     const backup = backupWithCurrentTitle(trashed.record, trashed.title, runDir);
-    return { ...trashed.record, title: trashed.title, projectName: trash.project, isArchived: false, reasons: ["trash-review"],
+    return { ...trashed.record, title: trashed.title, projectName: trashProjectOf(trash, trashed), isArchived: false, reasons: ["trash-review"],
       backupFile: backup.backupFile, backupSha256: backup.backupSha256,
       backupBytes: backup.backupBytes, contentSha256: trashed.record.contentSha256,
       messageCount: trashed.record.messageCount, attachmentReferenceCount: trashed.record.attachmentReferenceCount ?? 0 };
   });
-  const scope = { kind: "project", projectNames: [trash.project] };
+  const trashNames = [...new Set(conversations.map((item) => item.projectName))];
+  const scope = { kind: "project", projectNames: trashNames };
   const catalogPath = runFiles(runDir).catalog;
   // 아는 프로젝트를 함께 적어 두어야 복원할 곳이 결과에서 "새 프로젝트"로 잘못 세어지지 않는다.
   const known = readKnownProjects(dataDir).projects.map((project) => project.name);
-  const projects = [...new Set([trash.project, ...known])].map((projectName) => ({ projectName, conversationCount: null, sampleTitles: [] }));
+  const projects = [...new Set([...trashNames, ...known])].map((projectName) => ({ projectName, conversationCount: null, sampleTitles: [] }));
   writeJsonAtomic(catalogPath, {
     version: 1, kind: "conversation-maintenance-catalog", generatedAt: new Date().toISOString(),
     scope: { activeConversations: true, archivedConversations: false, projectDiscovery: "owned_only", complete: false, collected: scope },
     counts: { conversations: conversations.length, active: conversations.length, archived: 0, unassigned: 0, projects: projects.length },
     projects,
     conversations: conversations.map((item) => ({ conversationId: item.conversationId, title: item.title, createTime: item.createTime ?? null,
-      updateTime: item.updateTime ?? null, isArchived: false, projectName: trash.project })),
+      updateTime: item.updateTime ?? null, isArchived: false, projectName: item.projectName })),
   });
   const inventory = {
     version: 1, kind: "conversation-maintenance-inventory", generatedAt: new Date().toISOString(), runRoot: runDir,
@@ -169,8 +171,6 @@ export function prepareTrashFollowUp(workspace, dataDir, inputs) {
     ...(input.decision !== "delete" && input.newTitle ? { newTitle: input.newTitle } : {}),
   })));
   writeJsonAtomic(runFiles(runDir).decisions, decisions);
-  writeJsonAtomic(runFiles(runDir).followUp, { version: 1, kind: "trash", project: trash.project,
-    ids: conversations.map((item) => item.conversationId) });
   writePointer(workspace, pointer);
   const deletes = decisions.decisions.filter((item) => item.decision === "delete").length;
   return { runId: basename(runDir), candidates: conversations.length, deletes,
@@ -223,7 +223,7 @@ export function buildReviewedDecisions(pointer, proposal) {
       return {
         conversationId: item.conversationId,
         decision: "keep",
-        ...(item.suggestedNewTitle ? { newTitle: item.suggestedNewTitle } : {}),
+        ...(item.suggestedNewTitle ? { newTitle: item.suggestedNewTitle } : isNormalizedTitle(item.currentTitle) ? {} : { keepTitle: true }),
         projectName: item.suggestedProjectName ?? null,
         reviewed: true,
         rationale: item.rationale,

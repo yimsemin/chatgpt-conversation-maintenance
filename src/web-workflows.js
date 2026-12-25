@@ -1,7 +1,7 @@
 // 원격에 닿는 워크플로: 스캔, 적용, 삭제후보 다시 확인, 프로젝트 목록 읽기. 잠금·영수증을 다룬다.
 import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { KIND } from "./error-kinds.js";
-import { message } from "./i18n.js";
+import { message, translate } from "./i18n.js";
 import { PHASE } from "./phases.js";
 import { join } from "node:path";
 import { assert } from "./assert.js";
@@ -16,7 +16,8 @@ import { prepareProjectRouting, projectRoutingStatus, runProjectRouting, validat
 import { compileProjectRouting, compileReviewedDecisions } from "./decision-compile.js";
 import { writeClassificationReview } from "./classification-review.js";
 import { DEFAULT_PROPOSAL_OPTIONS } from "./proposal-options.js";
-import { addTrashed, assertTrashProject, readTrash, refreshTrashed, removeTrashed } from "./trash.js";
+import { workProjectName, workProposal } from "./work-chat.js";
+import { addTrashed, assertTrashProject, readTrash, refreshTrashed, trashProjects } from "./trash.js";
 import { collectScopedCatalog, listProjectsWithRecency } from "./catalog.js";
 import { readKnownProjects, rememberProjects, writeKnownProjects } from "./known-projects.js";
 import { buildResultReport, reportMarkdown, rowsFromDecisions } from "./summary.js";
@@ -30,6 +31,7 @@ import { buildReviewedDecisions } from "./web-decisions.js";
 // 실행 폴더를 재사용한다. 받아 둔 본문이 낡지 않도록 마지막 수정이 RESUME_MAX_AGE_MS 안인 폴더만 쓴다.
 function scopeDescription(scope) {
   if (scope.kind === "project") return message("workflow.scope.project", { projects: scope.projectNames.join(", ") });
+  if (scope.kind === "work") return message("workflow.scope.work", { projects: scope.projectNames.join(", ") });
   if (scope.kind === "recent") return message("workflow.scope.recent", { days: scope.days });
   if (scope.kind === "unassigned" && scope.days) return message("workflow.scope.unassignedRecent", { days: scope.days });
   return message(`workflow.scope.${scope.kind}`);
@@ -62,6 +64,8 @@ function publishScan({ workspace, dataDir, job, runDir, scanResult, scope }) {
   }
   const counts = scanResult.inventory.counts;
   const candidateCount = Number(counts?.candidates || 0);
+  const workOnly = scope.kind === "work";
+  const workChecked = scanResult.inventory.workChecked || 0;
   const partial = scanResult.inventory.partial || null;
   const skipped = scanResult.inventory.skipped || [];
   const standardTitlesExcluded = scanResult.inventory.standardTitlesExcluded || 0;
@@ -69,21 +73,25 @@ function publishScan({ workspace, dataDir, job, runDir, scanResult, scope }) {
     phase: candidateCount > 0 ? PHASE.AWAITING_PROPOSAL : PHASE.COMPLETE,
     runDir,
     inventoryPath,
-    reviewPath: candidateCount > 0 ? reviewPath : null,
+    reviewPath: candidateCount > 0 && !workOnly ? reviewPath : null,
     proposalPath: runFiles(runDir).proposal,
-    result: { counts, warnings: scanResult.inventory.warnings || [], scope, knownProjects: scanResult.inventory.projects.length, ...(partial ? { partial } : {}), ...(skipped.length ? { skipped } : {}), ...(standardTitlesExcluded ? { standardTitlesExcluded } : {}) },
+    result: { counts, warnings: scanResult.inventory.warnings || [], scope, knownProjects: scanResult.inventory.projects.length, ...(partial ? { partial } : {}), ...(skipped.length ? { skipped } : {}), ...(standardTitlesExcluded ? { standardTitlesExcluded } : {}), ...(workOnly ? { workChecked } : {}) },
   };
   if (candidateCount > 0) {
-    jobEvent(job, "review", message("workflow.prepareReview"));
-    writeClassificationReview(inventoryPath, reviewPath, undefined, job.locale);
-    writeJsonAtomic(runFiles(runDir).proposalOptions, DEFAULT_PROPOSAL_OPTIONS);
+    if (workOnly) {
+      writeJsonAtomic(pointer.proposalPath, workProposal(scanResult.inventory, sha256(readFileSync(inventoryPath)), translate(job.locale, "workflow.workRationale")));
+    } else {
+      jobEvent(job, "review", message("workflow.prepareReview"));
+      writeClassificationReview(inventoryPath, reviewPath, undefined, job.locale);
+      writeJsonAtomic(runFiles(runDir).proposalOptions, DEFAULT_PROPOSAL_OPTIONS);
+    }
     writePointer(workspace, pointer);
     job.result = { phase: PHASE.AWAITING_PROPOSAL, run: publicPointer({ ...pointer, updatedAt: new Date().toISOString() }) };
-    jobEvent(job, "ready", message("workflow.ready", { count: candidateCount }));
+    jobEvent(job, "ready", message(workOnly ? "workflow.workReady" : "workflow.ready", { count: candidateCount }));
     return;
   }
   writePointer(workspace, pointer);
-  jobEvent(job, "complete", message("workflow.noCandidates"));
+  jobEvent(job, "complete", workOnly ? message("workflow.noWork", { count: workChecked }) : message("workflow.noCandidates"));
   job.result = { phase: PHASE.COMPLETE, run: publicPointer({ ...pointer, updatedAt: new Date().toISOString() }) };
 }
 
@@ -129,20 +137,20 @@ export async function scanWorkflow(workspace, dataDir, api, job, { scope, skipFa
   }
 }
 
-// 적용이 끝난 뒤 삭제후보 목록을 맞춘다: 새로 보관한 대화를 더하고, 후속 실행으로 처리한 대화를 뺀다.
-// 후속 실행에서 삭제하거나 되돌린 대화는 이번 결과 카탈로그에서 보관 프로젝트에 남아 있지 않다.
+// 적용이 끝난 뒤 삭제후보 목록을 맞춘다: 새로 보낸 대화를 더하고, 이번에 다룬 대화 중 삭제하거나 삭제후보 프로젝트 밖으로 옮긴 대화를 뺀다.
 function settleTrash(pointer, dataDir, afterCatalog) {
   const metaPath = runFiles(pointer.runDir).trashMeta;
   if (existsSync(metaPath)) {
     const meta = readJson(metaPath, message("file.trashInfo"));
     addTrashed(dataDir, { project: meta.project, items: meta.items });
   }
-  const followPath = runFiles(pointer.runDir).followUp;
-  if (existsSync(followPath)) {
-    const follow = readJson(followPath, message("file.followUp"));
-    const stillTrashed = new Set(afterCatalog.conversations.filter((item) => item.projectName === follow.project).map((item) => item.conversationId));
-    removeTrashed(dataDir, follow.ids.filter((id) => !stillTrashed.has(id)));
-  }
+  const trash = readTrash(dataDir);
+  if (!trash.items.length) return;
+  const inventory = readJson(pointer.inventoryPath, message("file.inventory"));
+  const names = new Set([...trashProjects(trash), workProjectName(trash.project)]);
+  const present = new Map(afterCatalog.conversations.filter((item) => names.has(item.projectName))
+    .map((item) => [item.conversationId, { title: item.title, project: item.projectName }]));
+  refreshTrashed(dataDir, present, new Set(inventory.conversations.map((item) => item.conversationId)));
 }
 
 function writeResultReport(pointer, afterCatalog, renameOrder, locale) {
@@ -304,8 +312,8 @@ async function routingStage({ files, api, accountId, job }) {
     jobEvent(job, "routing", message("workflow.routing", { count: routingPrepare.conversationCount }));
     reportProgress(job, { phase: "routing", index: routingStatus.completedConversations, total: routingStatus.totalConversations });
     let targetBase = 0; let targetName = ""; let movingTitle = "";
-    const trashProject = existsSync(files.trashMeta) ? readJson(files.trashMeta, message("file.trashInfo")).project : null;
-    const moveKind = () => (trashProject && targetName === trashProject ? "trash" : "move");
+    const trashNames = existsSync(files.trashMeta) ? trashProjects(readJson(files.trashMeta, message("file.trashInfo"))) : [];
+    const moveKind = () => (trashNames.includes(targetName) ? "trash" : "move");
     await untilDone(job, message("workflow.operation.routing"), async () => {
       if (projectRoutingStatus(routing).pendingTargets === 0) return;
       const routed = await runProjectRouting({ routing, confirmation: routingPrepare.expectedConfirmation,
@@ -403,15 +411,17 @@ export async function trashSyncWorkflow(workspace, dataDir, api, job) {
     jobEvent(job, "lock", message("workflow.lock"));
     acquireLock({ dataDir });
     lockHeld = true;
-    jobEvent(job, "scan", message("workflow.trashScan", { project: trash.project }));
-    let present = new Map();
-    try {
-      const catalog = await untilDone(job, message("workflow.operation.trash"), () => collectScopedCatalog(api, { kind: "project", projectNames: [trash.project] },
-        () => new Date(), (info) => reportProgress(job, info)));
-      present = new Map(catalog.conversations.map((item) => [item.conversationId, item.title]));
-    } catch (error) {
-      // 프로젝트 자체가 지워졌다면 그 안의 대화도 더 이상 그곳에 없다.
-      if (error?.kind !== KIND.projectNotFound) throw error;
+    const present = new Map();
+    for (const project of trashProjects(trash)) {
+      jobEvent(job, "scan", message("workflow.trashScan", { project }));
+      try {
+        const catalog = await untilDone(job, message("workflow.operation.trash"), () => collectScopedCatalog(api, { kind: "project", projectNames: [project] },
+          () => new Date(), (info) => reportProgress(job, info)));
+        for (const item of catalog.conversations) present.set(item.conversationId, { title: item.title, project });
+      } catch (error) {
+        // 프로젝트 자체가 지워졌다면 그 안의 대화도 더 이상 그곳에 없다.
+        if (error?.kind !== KIND.projectNotFound) throw error;
+      }
     }
     const remaining = refreshTrashed(dataDir, present).items.length;
     const summary = { released: trash.items.length - remaining, remaining };

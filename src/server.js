@@ -42,7 +42,7 @@ const STRICT_CSP = "default-src 'self'; connect-src 'self'; img-src 'self' data:
 
 // 화면이 쓰는 정적 자원. 파일 이름은 고정 목록/패턴만 허용하고 경로 이동은 받지 않는다.
 const ASSET_TYPES = { ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2" };
-const SHARED_MODULES = new Set(["summary.js", "title-rules.js", "project-link.js", "i18n.js", ...Object.keys(locales).map((locale) => `messages-${locale}.js`)]);
+const SHARED_MODULES = new Set(["summary.js", "title-rules.js", "project-link.js", "work-chat.js", "i18n.js", ...Object.keys(locales).map((locale) => `messages-${locale}.js`)]);
 
 function serveAsset(res, pathname) {
   const match = pathname.match(/^\/assets\/(shared\/)?([a-z0-9-]+\.(?:js|css)|pretendard-variable\.woff2)$/);

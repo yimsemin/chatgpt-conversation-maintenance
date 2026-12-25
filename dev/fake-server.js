@@ -29,8 +29,11 @@ const PROJECTS = ["업무 프로젝트", "취미", "개발 도구", "개인 IT",
 const projects = PROJECTS.map((name, i) => ({ id: fakeProjectId(i + 1), name }));
 const TITLES = ["이어폰 리뷰 — 구매 검토", "프롬프트 지침 — 간결화", "제안서 문안 — 사업화 계획", "맥 설정 — 키 반복", "종목 검토 — 메모"];
 const conversations = [];
+// 「개인 IT」 프로젝트에는 Work 대화(tpp)가 둘 있고, 하나는 제목이 표준 형식이 아니다.
+const WORK_TITLES = { 3: "맥 백업 — 자동화 작업", 8: "공유기 설정 작업" };
 for (let i = 1; i <= 60; i++) {
-  conversations.push({ id: fakeConversationId(i), title: `${TITLES[i % 5]} ${i}`, gizmo_id: i % 7 === 0 ? null : projects[i % 5].id });
+  conversations.push({ id: fakeConversationId(i), title: WORK_TITLES[i] || `${TITLES[i % 5]} ${i}`, gizmo_id: i % 7 === 0 ? null : projects[i % 5].id,
+    conversation_origin: WORK_TITLES[i] ? "tpp" : null });
 }
 const fake = createFakeChatGPT({ projects, conversations });
 if (slow) fake.setLatency(150);
@@ -41,12 +44,12 @@ for (const arg of process.argv.filter((item) => item.startsWith("--inject="))) {
   fake.inject({ op, status: Number(status), times: Number(times) });
 }
 
-// 프로젝트에 넣지 않은 새 대화(제목 형식 위반, 잡음, 정상). 프로젝트 없는 대화 범위의 후보가 된다.
+// 프로젝트에 넣지 않은 새 대화(제목 형식 위반, 잡음, 정상)와 출처(tpp 는 Work 대화). 프로젝트 없는 대화 범위의 후보가 된다.
 const news = [
   ["새 대화 하나", null], ["테스트 입력", null], ["이어폰 후기 — 신제품 청음", null],
-  ["회의록 정리", null], ["프롬프트 검증 — 재현 실험", null], ["임시 메모", null],
+  ["회의록 정리", null], ["프롬프트 검증 — 재현 실험", null], ["임시 메모", "tpp"],
 ];
-news.forEach(([title], i) => fake.addConversation({ id: fakeConversationId(100 + i), title }));
+news.forEach(([title, origin], i) => fake.addConversation({ id: fakeConversationId(100 + i), title, conversation_origin: origin }));
 
 // 이 서버는 실제 저장소 폴더가 아니라 방금 만든 임시 폴더를 앱 폴더로 쓴다.
 process.env.MAINTENANCE_ROOT = root;

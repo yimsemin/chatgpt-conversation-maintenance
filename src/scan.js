@@ -7,6 +7,7 @@ import { message } from "./i18n.js";
 import { runFiles } from "./run-files.js";
 import { writeJsonAtomic } from "./fs-json.js";
 import { attachmentReferenceCount, contentSha256, sha256 } from "./content-hash.js";
+import { isWorkOrigin, needsWorkMove } from "./work-chat.js";
 import { runsDir } from "./data-dir.js";
 import { collectConversationCatalog, collectScopedCatalog, timeMilliseconds } from "./catalog.js";
 import { isNormalizedTitle } from "./title-rules.js";
@@ -24,22 +25,22 @@ function prepareRunDirectory(path) {
 }
 
 // 수집 범위. kind: "unassigned"(프로젝트 없는 대화) | "project"(projectName 프로젝트) | "recent"(최근 days일 안에 수정) |
-// "untidy"(수정 최신순으로 읽다 표준 제목 대화가 3건 연달아 나오면 멈춤), "all"(모든 대화, 보관된 것 포함 — 전체 재정비용).
-export const SCOPE_KINDS = ["unassigned", "project", "recent", "untidy", "all"];
+// "untidy"(수정 최신순으로 읽다 표준 제목 대화가 3건 연달아 나오면 멈춤) | "work"(projectNames 프로젝트의 Work 대화만 후보) | "all"(모든 대화, 보관된 것 포함 — 전체 재정비용).
+export const SCOPE_KINDS = ["unassigned", "project", "recent", "untidy", "work", "all"];
 const MAX_RECENT_DAYS = 3650;
 const MAX_SCOPE_PROJECTS = 20;
 
 export function validateScope(scope) {
   assert(scope && typeof scope === "object" && !Array.isArray(scope), message("error.scopeInvalid"));
   assert(SCOPE_KINDS.includes(scope.kind), message("error.scopeKindInvalid"));
-  if (scope.kind === "project") {
+  if (scope.kind === "project" || scope.kind === "work") {
     const names = scope.projectNames;
     assert(Array.isArray(names), message("error.projectNamesRequired"));
     assert(names.length >= 1 && names.length <= MAX_SCOPE_PROJECTS, message("error.projectCountRange", { max: MAX_SCOPE_PROJECTS }));
     for (const name of names) {
       assert(typeof name === "string" && name.trim() === name && name.length > 0 && name.length <= 100, message("error.projectNameInvalid"));
     }
-    return { kind: "project", projectNames: [...new Set(names)] };
+    return { kind: scope.kind, projectNames: [...new Set(names)] };
   }
   const validDays = (days) => Number.isInteger(days) && days >= 1 && days <= MAX_RECENT_DAYS;
   if (scope.kind === "recent") {
@@ -65,6 +66,7 @@ function conversationRecord(catalogItem, data, raw, backupFile, { adoptTitle = f
   return {
     ...catalogItem,
     ...(adoptTitle ? { title: data.title } : {}),
+    ...(isWorkOrigin(data.conversation_origin) ? { isWork: true } : {}),
     messageCount: Object.values(data.mapping).filter((node) => node?.message).length,
     attachmentReferenceCount: attachmentReferenceCount(data),
     contentSha256: contentSha256(data),
@@ -108,7 +110,10 @@ export function keptTitleMap(dataDir) {
     const ids = new Set((Array.isArray(decisions) ? decisions : []).filter((item) => item?.keepTitle === true).map((item) => item.conversationId));
     if (!ids.size) continue;
     try {
-      for (const item of JSON.parse(readFileSync(files.inventory, "utf8")).conversations) if (ids.has(item.conversationId)) kept.set(item.conversationId, item.title);
+      const inventory = JSON.parse(readFileSync(files.inventory, "utf8"));
+      // Work 대화 골라내기는 제목을 보지 않는 정리라, 거기서 그대로 둔 제목은 사용자가 정한 제목이 아니다.
+      if (inventory.source?.scope?.kind === "work") continue;
+      for (const item of inventory.conversations) if (ids.has(item.conversationId)) kept.set(item.conversationId, item.title);
     } catch {}
   }
   return kept;
@@ -152,7 +157,7 @@ async function downloadConversation(api, catalogItem, jsonDirectory, { resume = 
   return record;
 }
 
-function maintenanceInventory({ runRoot, catalogPath, catalog, conversations, scope, partial = null, skipped = [], standardTitlesExcluded = 0 }) {
+function maintenanceInventory({ runRoot, catalogPath, catalog, conversations, scope, partial = null, skipped = [], standardTitlesExcluded = 0, workChecked = null }) {
   return {
     version: 1,
     kind: "conversation-maintenance-inventory",
@@ -169,6 +174,7 @@ function maintenanceInventory({ runRoot, catalogPath, catalog, conversations, sc
     ...(partial ? { partial } : {}),
     ...(skipped.length ? { skipped } : {}),
     ...(standardTitlesExcluded ? { standardTitlesExcluded } : {}),
+    ...(workChecked === null ? {} : { workChecked }),
     projects: catalog.projects,
     conversations: conversations.sort((left, right) => left.conversationId.localeCompare(right.conversationId)),
   };
@@ -178,6 +184,8 @@ function maintenanceInventory({ runRoot, catalogPath, catalog, conversations, sc
 // 프로젝트·기록 파일은 만들지 않고 실행 폴더(runDir)에만 결과를 남긴다.
 export async function scanMaintenanceRun({ runDir, api, scope, skipFailed = false, skipStandardTitles = false, keptTitles = new Map(), reuseDirs = [], knownProjects = [], now = () => new Date(), onProgress = () => {}, onSkip = () => {}, onReuse = () => {}, onBody = () => {} }) {
   const validScope = validateScope(scope);
+  // Work 대화 골라내기는 제목과 상관없이 모든 대화를 확인해야 한다.
+  if (validScope.kind === "work") skipStandardTitles = false;
   const root = prepareRunDirectory(runDir);
   const catalog = validScope.kind === "all"
     ? await collectConversationCatalog(api, now, onProgress)
@@ -207,7 +215,9 @@ export async function scanMaintenanceRun({ runDir, api, scope, skipFailed = fals
 function publishInventory({ root, catalog, candidates, scope, partial = null, skipped = [], standardTitlesExcluded = 0 }) {
   const catalogPath = runFiles(root).catalog;
   writeJsonAtomic(catalogPath, catalog, { exclusive: true });
-  const inventory = maintenanceInventory({ runRoot: root, catalogPath, catalog, conversations: candidates, scope, partial, skipped, standardTitlesExcluded });
+  const workOnly = scope.kind === "work";
+  const inventory = maintenanceInventory({ runRoot: root, catalogPath, catalog, conversations: workOnly ? candidates.filter(needsWorkMove) : candidates,
+    scope, partial, skipped, standardTitlesExcluded, workChecked: workOnly ? candidates.length : null });
   const inventoryPath = runFiles(root).inventory;
   writeJsonAtomic(inventoryPath, inventory, { exclusive: true });
   return { root, inventoryPath, catalog, inventory };

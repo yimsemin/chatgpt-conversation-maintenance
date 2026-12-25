@@ -51,8 +51,8 @@ export function localizedError(diagnostic) {
 // 화면에 나오는 문구에 쓰지 않을 말(내부 용어)과 언어 혼입. 에이전트에게 보내는 요청문(criteria.·prompt.)은 검사하지 않는다.
 const AGENT_FACING = /^(criteria|prompt)\./;
 const INTERNAL_TERMS = {
-  ko: { pattern: /영수증|컴파일|인벤토리|유지관리|릴레이|이 실행|새 실행|원격 적용/, allowed: new Set(["bookmarklet.install"]) },
-  en: { pattern: /receipt|inventory|relay|maintenance|\bAPI\b/i, allowed: new Set() },
+  ko: /영수증|컴파일|인벤토리|유지관리|릴레이|이 실행|새 실행|원격 적용/,
+  en: /receipt|inventory|relay|maintenance|\bAPI\b/i,
 };
 
 export function catalogIssues() {
@@ -66,11 +66,11 @@ export function catalogIssues() {
     }
   }
   for (const [locale, { messages: catalog }] of Object.entries(registry)) {
-    const { pattern, allowed } = INTERNAL_TERMS[locale] || {};
+    const pattern = INTERNAL_TERMS[locale];
     for (const [key, text] of Object.entries(catalog)) {
       if (AGENT_FACING.test(key)) continue;
       const visible = text.replace(placeholder, "").replace(/__[A-Z_]+__/g, "");
-      if (pattern && !allowed.has(key) && pattern.test(visible)) issues.push(`${locale}: internal term in ${key}`);
+      if (pattern && pattern.test(visible)) issues.push(`${locale}: internal term in ${key}`);
       if (locale === "en" && /[가-힣「」]/.test(visible)) issues.push(`${locale}: Korean text in ${key}`);
     }
   }

@@ -8,6 +8,7 @@ import { KIND, httpFailureKind, withKind } from "./error-kinds.js";
 import { localizedError, message } from "./i18n.js";
 import { CONVERSATION_ID } from "./ids.js";
 import { isNormalizedTitle } from "./title-rules.js";
+import { isWorkOrigin } from "./work-chat.js";
 
 const PAGE_SIZE = 100;
 const PROJECT_PAGE_SIZE = 20;
@@ -199,14 +200,15 @@ function catalogRecord(item, projectName) {
     updateTime: item.update_time ?? null,
     isArchived: item.is_archived === true,
     projectName: projectName ?? null,
+    ...(isWorkOrigin(item.conversation_origin) ? { isWork: true } : {}),
   };
 }
 
-// 범위 수집. scope.kind: "project"(projectNames) | "unassigned"(days 이내, 없으면 전체) | "recent"(days) | "untidy"(표준 제목이 연달아 나올 때까지). 완전 수집은 collectConversationCatalog 다.
+// 범위 수집. scope.kind: "project"·"work"(projectNames) | "unassigned"(days 이내, 없으면 전체) | "recent"(days) | "untidy"(표준 제목이 연달아 나올 때까지). 완전 수집은 collectConversationCatalog 다.
 // 반환하는 카탈로그는 complete:false 이며, 읽지 않은 프로젝트의 대화 수는 null 이다(요약이 그 수를 지어내지 않게).
 // 프로젝트 없는 대화는 프로젝트 목록을 읽지 않고 찾는다. 옮길 후보로는 이미 알고 있는 프로젝트(knownProjects 이름)만 문맥으로 쓴다.
 export async function collectScopedCatalog(api, scope, now = () => new Date(), onProgress = () => {}, { knownProjects = [] } = {}) {
-  assert(["project", "unassigned", "recent", "untidy"].includes(scope?.kind), "Unsupported scope");
+  assert(["project", "work", "unassigned", "recent", "untidy"].includes(scope?.kind), "Unsupported scope");
   assert(api?.listConversations && (scope.kind === "unassigned" || (api.listProjectSidebar && api.listProjectConversations)),
     "Catalog API adapter is incomplete");
   let projects;
@@ -219,7 +221,7 @@ export async function collectScopedCatalog(api, scope, now = () => new Date(), o
   const records = new Map();
   const known = new Map(); // 읽은 프로젝트 이름 -> { count, samples, latestUpdate }
 
-  if (scope.kind === "project") {
+  if (scope.projectNames) {
     for (const [index, name] of scope.projectNames.entries()) {
       const target = projects.find((project) => project.projectName === name);
       if (!target) throw withKind(localizedError(message("error.projectNotFound", { name })), KIND.projectNotFound);

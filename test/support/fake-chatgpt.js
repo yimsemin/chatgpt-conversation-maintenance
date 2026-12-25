@@ -37,13 +37,13 @@ export function createFakeChatGPT({ conversations = [], projects = [], accountId
   function touch(conv) { conv.update_time = time(); }
   function summary(conv) {
     return { id: conv.id, title: conv.title, create_time: conv.create_time, update_time: conv.update_time,
-      is_archived: conv.is_archived, gizmo_id: conv.gizmo_id };
+      is_archived: conv.is_archived, gizmo_id: conv.gizmo_id, conversation_origin: conv.conversation_origin ?? null };
   }
   function detail(conv) {
     return {
       conversation_id: conv.id, id: conv.id, title: conv.title, create_time: conv.create_time,
       update_time: conv.update_time, is_archived: conv.is_archived, is_visible: conv.is_visible,
-      gizmo_id: conv.gizmo_id, conversation_template_id: conv.gizmo_id, current_node: "n1",
+      gizmo_id: conv.gizmo_id, conversation_template_id: conv.gizmo_id, conversation_origin: conv.conversation_origin ?? null, current_node: "n1",
       mapping: {
         root: { id: "root", parent: null, message: null },
         n1: { id: "n1", parent: "root", message: { author: { role: "user" }, content: { parts: ["hello"] }, metadata: {} } },

@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { requestLocale } from "./request-language.js";
 import { assert } from "./assert.js";
 import { relayBroker } from "./remote-relay.js";
-import { readTrash } from "./trash.js";
+import { readTrash, trashProjects } from "./trash.js";
 import { appFolders, createSafeDiagnostic, jsonResponse, readRequestJson } from "./web-common.js";
 import { createJob, jobLogFor, jobs, publicJob, relayAccountId, relayApi, startAsyncJob } from "./web-jobs.js";
 import { catalogData, proposalData, reportData, sessionData } from "./web-views.js";
@@ -44,7 +44,7 @@ post("/maintenance/codex/apply", applyCodexTitles);
 get("/maintenance/trash", (ctx) => {
   const trash = readTrash(ctx.dataDir);
   return {
-    project: trash.project,
+    projects: trashProjects(trash),
     items: trash.items.map((item) => ({
       conversationId: item.conversationId, title: item.title, fromProject: item.fromProject, reason: item.reason,
       intendedTarget: item.intendedTarget, trashedAt: item.trashedAt,

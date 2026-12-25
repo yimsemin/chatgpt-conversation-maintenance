@@ -3,6 +3,9 @@ import { CONVERSATION_ID, PROJECT_ID } from "./ids.js";
 
 export { PROJECT_ID };
 
+// 목록의 다음 쪽 표시값 길이 한도. 다른 도구에서 548자까지 관측됐다(docs/API_COMPATIBILITY.md).
+const CURSOR_MAX = 4096;
+
 const OPS = new Set([
   "accountInfo",
   "getConversation",
@@ -44,13 +47,13 @@ export function validateRemoteOperation(input) {
   }
   if (input.op === "listProjects") {
     exactKeys(params, ["cursor", "limit"], "listProjects params");
-    assert(typeof params.cursor === "string" && params.cursor.length <= 1000, "cursor is invalid");
+    assert(typeof params.cursor === "string" && params.cursor.length <= CURSOR_MAX, "cursor is invalid");
     integer(params.limit, "limit", 1, 100);
   }
   if (input.op === "listProjectConversations") {
     exactKeys(params, ["projectId", "cursor", "limit"], "listProjectConversations params");
     assert(PROJECT_ID.test(params.projectId || ""), "Project ID is invalid");
-    assert(typeof params.cursor === "string" && params.cursor.length <= 1000, "cursor is invalid");
+    assert(typeof params.cursor === "string" && params.cursor.length <= CURSOR_MAX, "cursor is invalid");
     integer(params.limit, "limit", 1, 100);
   }
   if (input.op === "createProject") {
@@ -105,7 +108,7 @@ export function describeRemoteRequest(input) {
 }
 
 export function validateRemoteResult(input, operation = null) {
-  exactKeys(input, ["ok", "status", "data", "contentType", ...(input.bodySnippet === undefined ? [] : ["bodySnippet"])],
+  exactKeys(input, ["ok", "status", "data", "contentType", ...["bodySnippet", "retryAfter"].filter((key) => input[key] !== undefined)],
     "Remote result");
   assert(typeof input.ok === "boolean", "Remote result ok must be boolean");
   integer(input.status, "Remote result status", 100, 599);
@@ -114,6 +117,9 @@ export function validateRemoteResult(input, operation = null) {
   if (input.bodySnippet !== undefined) {
     assert(!input.ok, "Successful remote results cannot include body snippets");
     assert(typeof input.bodySnippet === "string" && input.bodySnippet.length <= 200, "Remote body snippet is invalid");
+  }
+  if (input.retryAfter !== undefined) {
+    assert(!input.ok && typeof input.retryAfter === "string" && input.retryAfter.length <= 100, "Remote retry-after is invalid");
   }
   if (input.ok) {
     assert(input.data && typeof input.data === "object" && !Array.isArray(input.data),

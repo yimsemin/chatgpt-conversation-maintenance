@@ -33,7 +33,7 @@ ChatGPT가 기본 화면이다. 도움말 영역 아래의 **Codex 채팅 제목
 | 릴레이 | `src/relay-api.js`, `src/remote-relay.js`, `src/relay-trace.js`, `src/remote-ops.js` | 브로커·어댑터(재시도·429 쿨다운·pacer), 릴레이 HTTP 표면, 경계 진단 기록, 허용 op 계약(B 계층과 공용) |
 | 잠금·도구 | `src/maintenance-lock.js`, `src/brief.js`, `src/overhaul.js`, `src/runs-prune.js`, `src/repo-check.js` | 로컬 잠금, 상태 요약(`npm run brief`), 전체 재정비 카드 도구, 중복 본문 정리, 커밋 전 민감 파일 점검 |
 | 분석 자료 | `src/analysis.js`, `src/analysis-runs.js`, `src/analysis-dataset.js`, `src/analysis-zip.js` | 수집본과 작업 이력 읽기, 통합 데이터셋 생성, ZIP 내보내기·가져오기 |
-| 순수 계산·상태 | `src/summary.js`, `src/session.js`, `src/errors.js`, `src/jobs.js`, `src/trash.js`, `src/phases.js`, `src/run-files.js`, `src/fs-json.js`, `src/config.js`, `src/data-dir.js`, `src/update-check.js`, `src/app-version.js`, `src/release-notes.js`, `src/request-language.js`, `src/assert.js`, `src/ids.js`, `src/exact-keys.js`, `src/content-hash.js` | 검토 요약·결과 보고, 단계·연결 판정, 오류 설명, 작업 로그·ETA, 삭제후보 목록, 단계 상수, 실행 폴더 파일 이름, JSON 원자적 입출력, 환경 변수, 데이터 폴더·삭제후보 설정, 새 버전 확인, 제품·릴레이 버전, 변경 이력·릴리스 노트, 요청 언어, 입력 검사·ID·해시 |
+| 순수 계산·상태 | `src/summary.js`, `src/session.js`, `src/errors.js`, `src/jobs.js`, `src/trash.js`, `src/work-chat.js`, `src/phases.js`, `src/run-files.js`, `src/fs-json.js`, `src/config.js`, `src/data-dir.js`, `src/update-check.js`, `src/app-version.js`, `src/release-notes.js`, `src/request-language.js`, `src/assert.js`, `src/ids.js`, `src/exact-keys.js`, `src/content-hash.js` | 검토 요약·결과 보고, 단계·연결 판정, 오류 설명, 작업 로그·ETA, 삭제후보 목록, 단계 상수, 실행 폴더 파일 이름, JSON 원자적 입출력, 환경 변수, 데이터 폴더·삭제후보 설정, 새 버전 확인, 제품·릴레이 버전, 변경 이력·릴리스 노트, 요청 언어, 입력 검사·ID·해시 |
 
 **화면**(`public/assets/`)도 같은 원칙이다: `state.js`(공유 상태 하나) ← `dom.js`, `net.js`, `session-client.js` ← 패널(`panel-*.js`, `progress.js`) ← `app.js`(시작점). 패널은 `app.js`를 부르지 않고 `hooks.render`로 갱신을 요청한다.
 
@@ -93,6 +93,7 @@ Node에서 직접 호출하면 차단되므로 브라우저에서 원격 요청�
 | 삭제후보 | 삭제후보 프로젝트로 옮기는 대화와 그 프로젝트 (삭제 후보) |
 | 영구 삭제 | 되돌릴 수 없는 실제 삭제. 삭제후보 확인 화면과 고급 옵션에서만 나온다 |
 | 복원 | 삭제후보를 원래 자리·프로젝트로 되돌리는 것 (남기기) |
+| Work 대화 | ChatGPT의 작업 모드에서 만든 대화. 있으면 그 프로젝트를 전용 메모리로 바꿀 수 없다 |
 | 프로젝트 이동 | 대화를 프로젝트 사이로 옮기는 것 (배치) |
 | 묶음 | 적용을 나누는 25건 단위 (배치) |
 
@@ -130,7 +131,7 @@ Node에서 직접 호출하면 차단되므로 브라우저에서 원격 요청�
 | `runs/<id>/plans/`·`routing.json`·`receipts/` | `src/decision-compile.js`, 적용 엔진 | `src/plan-set.js`, `src/project-routing.js`, `src/web-workflows.js` |
 | `runs/<id>/after-catalog.json` | `src/finalize.js` | `src/web-workflows.js`(결과 보고서) |
 | `runs/<id>/report.json`·`report.md` | `src/web-workflows.js`(`finishRun`) | `src/web-views.js` |
-| `runs/<id>/trash-meta.json`·`followup.json` | `src/web-decisions.js` | `src/web-workflows.js`(`settleTrash`) |
+| `runs/<id>/trash-meta.json` | `src/web-decisions.js` | `src/web-workflows.js`(`settleTrash`) |
 | `data/trash.json` | `src/trash.js` | `src/web-views.js`, `src/web-decisions.js`, `src/web-workflows.js`, `src/brief.js` |
 | `data/known-projects.json` | `src/known-projects.js`(프로젝트 범위·최근 N일·미정돈 수집, 프로젝트 목록 읽기, 적용 뒤 대화를 넣은 프로젝트 기억) | `src/web-views.js`(범위 선택용), `src/web-decisions.js`(복원할 프로젝트 확인), `src/scan.js`(프로젝트 없는 대화의 옮길 후보 문맥) |
 | `data/jobs/*.jsonl` | `src/jobs.js` | `src/web-views.js` |
@@ -153,8 +154,12 @@ Node에서 직접 호출하면 차단되므로 브라우저에서 원격 요청�
 - **이어받기**: 범위별 `scan-<범위 해시>-<run-id>`(전체 범위는 `overhaul-`) 폴더를 인벤토리가 없고 24시간 안에 수정됐으면 `resumableRunDir`가 재사용한다. 지금까지 받은 본문만으로 분류를 진행할 수도 있다(`finishPartialScan`, 같은 24시간 안의 폴더만 `findPartialScan`이 내놓는다). 범위 해시는 `validateScope`가 돌려준 값의 JSON이라 필드 순서를 바꾸면 이어받기가 끊긴다.
 - **연결 끊김 대기**: 정리 창(ChatGPT 연결)이 끊기면 `createRelayApi`가 재시도 횟수를 쓰지 않고 다시 연결될 때까지(최대 30분, 사용자 중단 가능) 기다리며 작업 로그에 한 번 알린다. 응답 시간 초과 뒤 연결이 끊긴 것으로 판정돼도 같다.
 - **수집 중 제목 변경**: 본문을 받는 사이 ChatGPT가 제목을 붙이거나 바꾸면 방금 받은 본문의 제목을 후보의 제목으로 쓴다(저장된 본문 재사용은 제목이 같아야 한다).
-- **쓰기 간격**: 읽기와 쓰기가 같은 계정 한도를 쓰므로 `createPacer` 상태를 공유한다. 쓰기는 고정 간격(`requestDelayMs`)을 바닥으로 두되 429 뒤 늘어난 간격을 따른다. 적용에는 건너뛰기 설정이 없다(쓰기는 순서·모호한 결과 때문에 건너뛰면 검증이 깨진다).
+- **쓰기 간격**: 읽기와 쓰기가 같은 계정 한도를 쓰므로 `createPacer` 상태를 공유한다. 쓰기는 고정 간격(`requestDelayMs`)을 바닥으로 두되 429 뒤 늘어난 간격을 따른다. 429 응답에 `Retry-After`가 있으면 그 시간(최대 1시간)과 지수 대기 중 긴 쪽을 기다리며, 재시도하지 않는 쓰기에서 받은 값도 다음 요청에 적용한다. 적용에는 건너뛰기 설정이 없다(쓰기는 순서·모호한 결과 때문에 건너뛰면 검증이 깨진다).
 - **`npm run runs:prune`**: 같은 대화의 본문이 여러 실행에 있으면 수정 시각이 가장 새로운 하나만 남긴다(수집 재활용 저장소이기도 하다). 진행 중인 실행 폴더·인벤토리 없는 이어받기 폴더·`trash.json`이 가리키는 파일은 남기고, 결정·계획·영수증·보고서는 건드리지 않는다. 기본은 미리보기이고 `--apply`에서만 잠금을 잡고 지운다.
+- **Work 대화**(`src/work-chat.js`): 목록이나 본문의 `conversation_origin`으로 구분해 `isWork`로 기록하고, 이름 끝에 `(work)`를 붙인 프로젝트로 모은다. 두 곳에서 쓴다.
+  - 범위 `work`(`scope.projectNames`): 고른 프로젝트의 본문을 모두 확인해 아직 따로 모으지 않은 Work 대화만 후보로 삼는다(확인한 수는 `inventory.workChecked`). `skipStandardTitles`는 적용하지 않는다. 제안은 앱이 만들어(`workProposal`) 바로 검토로 넘어가고 제목은 바꾸지 않는다.
+  - 삭제후보의 `separateWork`(기본 끔): 삭제후보로 보내는 대화 중 Work 대화를 나눠 옮긴다.
+- **삭제후보 목록**(`trash.json`): `project`는 기본 대상이고 항목의 `project`가 실제 프로젝트다(없으면 기본 대상). 적용이 끝날 때마다 그 실행에서 다룬 대화를 결과에 맞춘다(`refreshTrashed`). 삭제했거나 삭제후보 프로젝트 밖으로 옮긴 대화는 빠진다.
 - **삭제후보 본문 사본** — 삭제후보의 제목을 바꾼 뒤 삭제를 확정하는 실행은 현재 제목을 반영한 본문 사본을 만든다. `backupWithCurrentTitle`은 제목만 맞추며 본문의 `mapping` 해시는 그대로 둔다. 그 사이 원격 제목이 바뀌면 적용에서 멈춘다.
 - **작업 로그·진행 표시**(`src/web-jobs.js`, `public/assets/progress.js`): 사용자가 읽는 로그는 대상(대화·프로젝트·목록) 하나가 끝날 때마다 한 줄이다(`jobItem`: `✓ 제목 변경  이전 → 새 제목`, `✓ 프로젝트 이동`, `✓ 삭제후보로 이동`, `✓ 본문 받음`·`본문 재활용`, `✓ 프로젝트 읽음`, `⚠ 건너뜀`, 실패 `✗`). 대상별 동사는 번역 사전의 `log.verb.*` 키로 정의한다. 이 실행에 이미 받아 둔 본문(자동 재개로 다시 도는 경우)은 줄을 찍지 않는다. ChatGPT 요청 줄(`stage: request`)은 `data/jobs/*.jsonl`에만 남고 `publicJob`이 화면용 이벤트에서 뺀다("상세 기록 보기"는 파일 전체를 읽는다). 프로젝트 목록 읽기와 삭제후보 다시 확인은 `job.task`(`projects`·`trash`)로 수집과 구분하며 정리 단계를 옮기지 않는다. 사용자가 멈춘 작업은 오류가 아니라 중단으로 알린다. 진행률·지금 처리 중인 대상은 로그에 줄을 쌓지 않고 `job.progress`·`job.currentItem`으로만 낸다. 적용은 제목 변경·삭제와 프로젝트 이동을 합친 전체 진행도(`overallIndex/overallTotal`, 시작 때 `job.overall`로 총량을 정한다)와 전체 기준 남은 시간을 내고, 마지막 검증·보고서 작성이 남은 동안 바는 99%에서 멈춘다. 마지막 이벤트가 `rate-limit`·`relay-down`·`retry`이면 `publicJob`이 `waiting`을 내고 진행바가 주황색이 된다. 종류별 누계는 `job.counts`다.
 - **개발·시험용 환경 변수**(`src/config.js`만 읽는다): `MAINTENANCE_PORT`, `MAINTENANCE_REQUEST_DELAY_MS`, `MAINTENANCE_RELAY_BACKOFF_MS`, `MAINTENANCE_RESUME_WAIT_SECONDS`, `MAINTENANCE_ROOT`. 실제 사용에서는 설정하지 않는다.
