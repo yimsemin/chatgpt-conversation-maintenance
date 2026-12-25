@@ -108,7 +108,7 @@ ChatGPT 대화와 Codex 채팅의 제목 제안에 공통으로 적용한다.
 
 ### 승인 파일을 진단할 때
 
-앱은 승인한 후보마다 `reviewed: true`와 `keep` 또는 `delete`를 기록한다. `delete`는 영구 삭제이고, 삭제후보 프로젝트 이동은 `keep`에 목적지와 `trashed: true`, 표시만 하는 경우는 `keep`에 `marked: true`다. `trashed`와 `marked`는 함께 쓰지 않는다. 제목 변경을 해제한 경우의 예외는 `keepTitle`이다. 파일 계약은 [구조 문서](ARCHITECTURE.md#파일-계약-누가-쓰고-누가-읽는가)에 있다.
+앱은 승인한 후보마다 `reviewed: true`와 `keep` 또는 `delete`를 기록한다. `delete`는 영구 삭제이고, 삭제후보 프로젝트 이동은 `keep`에 목적지와 `trashed: true`, 표시만 하는 경우는 `keep`에 `marked: true`다. `trashed`와 `marked`는 함께 쓰지 않는다. 원래 제목을 그대로 두는 예외는 `keepTitle`이다. 파일 계약은 [구조 문서](ARCHITECTURE.md#파일-계약-누가-쓰고-누가-읽는가)에 있다.
 
 ## 파일 접근이 없는 AI에 분류 요청하기
 

@@ -8,7 +8,7 @@
 
 `127.0.0.1:8523`에서만 동작하는 웹 화면. 외부에 배포되지 않는다. **AI를 호출하지 않는다** — 분류는 계층 C로 넘긴다.
 
-**화면**(`public/app.html` + `public/assets/*`, 엄격한 CSP: 외부·인라인 스크립트 없음)은 정리 흐름 하나를 중심으로 한다: 수집 → 제안 → 검토 → 적용 → 결과(화면 용어는 아래 "화면 설계와 용어"). 검토는 요약(무엇이 바뀌는가, 프로젝트별 증감)과 예외 목록만 보이고, 삭제후보 확인(삭제·복원 확정)은 별도 화면이다. 화면과 서버가 공유하는 순수 계산(`src/summary.js`, `src/title-rules.js`, `src/project-link.js`)은 `/assets/shared/`로 그대로 서빙한다.
+**화면**(`public/app.html` + `public/assets/*`, 엄격한 CSP: 외부·인라인 스크립트 없음)은 정리 흐름 하나를 중심으로 한다: 수집 → 제안 → 검토 → 적용 → 결과(화면 용어는 아래 "화면 설계와 용어"). 검토는 요약(무엇이 바뀌는가, 프로젝트별 증감)과 예외 목록만 보이고, 삭제후보 확인(삭제·복원 확정)은 별도 화면이다. 화면과 서버가 공유하는 순수 계산(`src/summary.js`, `src/title-rules.js`, `src/project-link.js`, `src/work-chat.js`)은 `/assets/shared/`로 그대로 서빙한다.
 
 ChatGPT가 기본 화면이다. 도움말 영역 아래의 **Codex 채팅 제목 정리**는 같은 창에서 제목만 정리하는 작업을 연다. 다섯 단계, 제목 입력, 확인 창, 진행 표시를 공유한다. **첫 화면으로**는 ChatGPT의 현재 화면으로 돌아간다.
 
@@ -125,7 +125,7 @@ Node에서 직접 호출하면 차단되므로 브라우저에서 원격 요청�
 | `runs/<id>/inventory.json`·`catalog.json`·`review.json` | `src/scan.js`, `src/classification-review.js`, `src/web-decisions.js`(후속 실행) | `src/proposal-validation.js`, `src/decision-compile.js`, `src/finalize.js`, `src/web-views.js` |
 | `runs/<id>/json/<대화 ID>.json`(후보 본문 사본) | `src/scan.js`, `src/web-decisions.js`(후속 실행) | `src/scan.js`(이어받기·이전 실행 재활용), `src/decision-compile.js`(삭제 백업 검증), `src/runs-prune.js` |
 | `runs/<id>/scan-draft.json`(끊긴 수집이 남기는 범위·카탈로그·받을 목록) | `src/scan.js` | `src/scan.js`(`finishPartialScan`, 받아 둔 본문만으로 인벤토리를 만든다), `src/web-views.js`(끊긴 수집 알림) |
-| `runs/<id>/proposal.json` | AI 에이전트(`src/overhaul.js assemble` 포함) 또는 화면 붙여넣기 | `src/web-views.js`, `src/web-workflows.js` |
+| `runs/<id>/proposal.json` | AI 에이전트(`src/overhaul.js assemble` 포함), 화면 붙여넣기, `src/web-workflows.js`(`work` 범위) | `src/web-views.js`, `src/web-workflows.js` |
 | `runs/<id>/proposal-options.json` | `src/web-workflows.js`(새 수집 기본값), `src/web-decisions.js`(제안 화면에서 변경) | `src/brief.js`, `src/web-views.js`, `src/classification-review.js`, `src/proposal-validation.js` |
 | `runs/<id>/reviewed-decisions.json` | `src/web-decisions.js` | `src/decision-compile.js`, `src/finalize.js`, `src/web-views.js`, `src/web-workflows.js` |
 | `runs/<id>/plans/`·`routing.json`·`receipts/` | `src/decision-compile.js`, 적용 엔진 | `src/plan-set.js`, `src/project-routing.js`, `src/web-workflows.js` |
@@ -148,11 +148,12 @@ Node에서 직접 호출하면 차단되므로 브라우저에서 원격 요청�
 
 화면이 고르는 옵션과 그 뒤의 동작이다. 화면에서 고르고 이어 가는 방법은 [사용 안내](USAGE.md), 원격 호출 제약은 [API 호환성 기록](API_COMPATIBILITY.md)에 있다.
 
-- **수집 범위** (`POST /maintenance/scan`의 `scope`): 현재 선택한 범위가 후보 목록의 기준이다. `all` 범위는 활성·보관 대화를 포함하고, 나머지 범위는 보관 대화를 제외한다. 지난 실행의 후보 목록은 기준으로 쓰지 않는다. 프로젝트 없는 대화(`scope.days`)는 대화 목록만 읽고 **프로젝트 목록은 읽지 않는다**(옮길 후보는 `known-projects.json`). 프로젝트 범위(`scope.projectNames`)는 고른 프로젝트만 읽고 나머지 대화 수는 `null`이다. 프로젝트 목록 읽기는 꼭 필요한 곳(프로젝트 범위·최근 N일·미정돈·적용 때 이동 대상 찾기)에만 쓴다.
+- **수집 범위** (`POST /maintenance/scan`의 `scope`): 현재 선택한 범위가 후보 목록의 기준이다. `all` 범위는 활성·보관 대화를 포함하고, 나머지 범위는 보관 대화를 제외한다. 지난 실행의 후보 목록은 기준으로 쓰지 않는다. 프로젝트 없는 대화(`scope.days`)는 대화 목록만 읽고 **프로젝트 목록은 읽지 않는다**(옮길 후보는 `known-projects.json`). 프로젝트 범위(`scope.projectNames`)는 고른 프로젝트만 읽고 나머지 대화 수는 `null`이다. 프로젝트 목록 읽기는 꼭 필요한 곳(프로젝트·`work` 범위·최근 N일·미정돈·적용 때 이동 대상 찾기)에만 쓴다.
 - **옵션** (요청 본문): `skipFailed`(기본 켬)는 `getConversation(id, { tries: 4 })`로 첫 시도 포함 4번만 시도하고 실패한 대화를 `inventory.skipped`에 기록해 넘어간다. 끄면 릴레이 기본 재시도 8회 뒤 예외로 멈추고 자동 재개가 반복한다. 로그인 만료(401)·요청 제한(429)처럼 계정 전체에 걸린 실패와 릴레이 연결 끊김 같은 예외는 건너뛰지 않고 멈춘다(429는 자동으로 이어받는다). `skipStandardTitles`(기본 끔)는 표준 제목이거나 사용자가 제목 변경을 해제해 두고(`keptTitleMap`, 제목이 그대로인 동안) 있는 대화를 후보에서 빼고 `inventory.standardTitlesExcluded`에 센다. 제목만 보므로 프로젝트가 틀린 대화는 못 찾는다.
 - **본문 받기 순서**: 수정 시각 최신순. 대화마다 이 실행에 받은 본문 → 이전 실행의 본문(`reusableBodyDirs`, 새 실행 폴더로 복사) → ChatGPT. 저장된 본문은 `update_time`이 목록과 2초 안이고 제목이 같을 때만 쓴다(엔드포인트마다 0.1~0.3초 어긋난다). 그 뒤 수정된 대화는 새로 받는다.
 - **이어받기**: 범위별 `scan-<범위 해시>-<run-id>`(전체 범위는 `overhaul-`) 폴더를 인벤토리가 없고 24시간 안에 수정됐으면 `resumableRunDir`가 재사용한다. 지금까지 받은 본문만으로 분류를 진행할 수도 있다(`finishPartialScan`, 같은 24시간 안의 폴더만 `findPartialScan`이 내놓는다). 범위 해시는 `validateScope`가 돌려준 값의 JSON이라 필드 순서를 바꾸면 이어받기가 끊긴다.
 - **연결 끊김 대기**: 정리 창(ChatGPT 연결)이 끊기면 `createRelayApi`가 재시도 횟수를 쓰지 않고 다시 연결될 때까지(최대 30분, 사용자 중단 가능) 기다리며 작업 로그에 한 번 알린다. 응답 시간 초과 뒤 연결이 끊긴 것으로 판정돼도 같다.
+- **북마클릿 버전 불일치**: 연결 버전([변경 이력 기준](GIT.md#변경-이력))이 다르면 `/relay/connect`가 거절하고 `relay.outdated`를 켠다. 앱을 업데이트하기 전에 열어 둔 화면도 세션의 연결 상태 문구를 그대로 보여 주므로 재설치 안내가 나온다.
 - **수집 중 제목 변경**: 본문을 받는 사이 ChatGPT가 제목을 붙이거나 바꾸면 방금 받은 본문의 제목을 후보의 제목으로 쓴다(저장된 본문 재사용은 제목이 같아야 한다).
 - **쓰기 간격**: 읽기와 쓰기가 같은 계정 한도를 쓰므로 `createPacer` 상태를 공유한다. 쓰기는 고정 간격(`requestDelayMs`)을 바닥으로 두되 429 뒤 늘어난 간격을 따른다. 429 응답에 `Retry-After`가 있으면 그 시간(최대 1시간)과 지수 대기 중 긴 쪽을 기다리며, 재시도하지 않는 쓰기에서 받은 값도 다음 요청에 적용한다. 적용에는 건너뛰기 설정이 없다(쓰기는 순서·모호한 결과 때문에 건너뛰면 검증이 깨진다).
 - **`npm run runs:prune`**: 같은 대화의 본문이 여러 실행에 있으면 수정 시각이 가장 새로운 하나만 남긴다(수집 재활용 저장소이기도 하다). 진행 중인 실행 폴더·인벤토리 없는 이어받기 폴더·`trash.json`이 가리키는 파일은 남기고, 결정·계획·영수증·보고서는 건드리지 않는다. 기본은 미리보기이고 `--apply`에서만 잠금을 잡고 지운다.

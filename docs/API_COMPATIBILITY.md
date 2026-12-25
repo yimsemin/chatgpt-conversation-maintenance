@@ -48,8 +48,8 @@
 
 ## 계약이 바뀌었을 때
 
-`GET /conversation/{conversationId}`가 막히면 다른 도구가 지원하는 [분할 조회 경로](https://github.com/Covai-Labs/ace/pull/290)(`GET /conversations/{conversationId}?num_turns=…&include_has_versions=true`와 `/messages?before=…`)를 대안으로 검토한다. 이 경로는 [대화의 갈래 정보가 빠진다](https://github.com/Trojon99/ChatGPTExporter-Community)는 보고가 있어 본문 해시와 삭제 검증을 함께 확인해야 한다.
-
 1. 토큰 없는 실패 기록과 영수증을 확인한다. 쓰기 결과가 불확실하면 읽기부터 수행한다.
 2. 프로젝트 목록·대화 읽기로 인증, 릴레이, 원격 계약 중 어디서 실패했는지 좁힌다. 관측 기록에는 날짜·메서드·경로·최소 필드·응답과 실제 반영 여부를 남긴다.
 3. 변경된 요청 계약, 브라우저 실행기, 검증 테스트와 이 문서를 함께 갱신한다. 실계정 확인은 사용자가 승인한 작은 범위에서 진행하고 결과를 다시 읽는다. [실계정 작업 권한](../AGENTS.md#작업-유형별-권한)
+
+`GET /conversation/{conversationId}`가 막히면 다른 도구가 지원하는 [분할 조회 경로](https://github.com/Covai-Labs/ace/pull/290)(`GET /conversations/{conversationId}?num_turns=…&include_has_versions=true`와 `/messages?before=…`)를 대안으로 검토한다. 이 경로는 [대화의 갈래 정보가 빠진다](https://github.com/Trojon99/ChatGPTExporter-Community)는 보고가 있어 본문 해시와 삭제 검증을 함께 확인해야 한다.
