@@ -26,12 +26,29 @@ function statusLines(job) {
     [job.currentItem ? t("progress.current", { item: displayMessage(job.currentItem) }) : "", t("progress.elapsed", { elapsed: duration(job.elapsedSeconds) })].filter(Boolean).join(" · ")];
 }
 
+// 멈춰도 되는지, 어떻게 이어 가는지를 누르기 전에 알린다. 수집은 본문 받기부터 저장할 것이 생긴다(목록만 읽던 수집은 처음부터 다시 읽는다).
+const isCollection = (job) => job?.kind === "scan" && !job.task;
+const savingBodies = (job) => isCollection(job) && job.progress?.phase === "downloads";
+const stopNote = (job) => savingBodies(job) ? t("progress.scanStopNote") : job?.kind === "apply" ? t("progress.applyStopNote") : "";
+
+function stopQuestion(job) {
+  const ok = t("progress.stopOk");
+  // 확인 창에는 버튼 옆 안내에 없는 것(지금 어디까지 했는지)만 적는다.
+  if (job.kind === "apply") {
+    const { overallIndex: completed, overallTotal: total } = job.progress || {};
+    return { title: t("progress.applyStopTitle"), lines: total > 0 ? [t("progress.applyStopCount", { completed, total })] : [], ok };
+  }
+  if (!isCollection(job)) return { title: t("progress.stopConfirm"), lines: [t("progress.resumeHint")], ok: t("progress.stop") };
+  const saved = savingBodies(job) ? job.progress.index - (job.counts?.skip || 0) : 0;
+  return { title: t("progress.scanStopTitle"), lines: [saved > 0 ? t("progress.scanStopSaved", { count: saved }) : t("progress.scanStopNothing")], ok };
+}
+
 export function progressBlock(kind, getJob = () => S.session?.job) {
   const bar = h("i"); const barWrap = h("div", { class: "bar" }, bar);
   const label = h("p", { class: "small" }); const sub = h("p", { class: "muted small" }); const counts = h("p", { class: "small" });
   const log = h("pre", { class: "log" });
   const cancel = h("button", { class: "btn ghost", type: "button", onclick: async () => {
-    if (!await ask({ title: t("progress.stopConfirm"), lines: [t("progress.resumeHint")], ok: t("progress.stop") })) return;
+    if (!await ask(stopQuestion(getJob()))) return;
     try { await post("/maintenance/cancel", { jobId: getJob().id }); } catch (e) { fail(e); }
   } }, t("progress.stop"));
   let full = false;
@@ -41,7 +58,8 @@ export function progressBlock(kind, getJob = () => S.session?.job) {
     if (!full) return;
     try { const r = await api(`/maintenance/job-log?id=${encodeURIComponent(getJob().id)}`); fill(log, ...logLines(r.events, true)); log.scrollTop = log.scrollHeight; } catch (e) { fail(e); full = false; fullBtn.textContent = t("progress.viewDetailedLog"); hint.textContent = t("progress.summaryLogNote"); }
   } }, t("progress.viewDetailedLog"));
-  const box = h("div", {}, barWrap, label, sub, counts, h("div", { class: "row" }, cancel), log, h("div", { class: "row" }, hint, fullBtn));
+  const note = h("span", { class: "muted small" });
+  const box = h("div", {}, barWrap, label, sub, counts, h("div", { class: "row" }, cancel, note), log, h("div", { class: "row" }, hint, fullBtn));
   S.live.push(() => {
     const job = getJob();
     if (!job) { label.textContent = ""; return; }
@@ -54,6 +72,7 @@ export function progressBlock(kind, getJob = () => S.session?.job) {
       bar.style.width = `${Math.min(whole && !job.done ? 99 : 100, Math.round(pct * 100))}%`;
     } else barWrap.classList.add("indeterminate");
     const [line1, line2] = statusLines(job);
+    note.textContent = stopNote(job);
     fill(label, ...dotted(line1)); fill(sub, ...dotted(line2)); fill(counts, ...dotted(countsText(job.counts)));
     if (full) return;
     const stick = log.scrollTop + log.clientHeight >= log.scrollHeight - 8;

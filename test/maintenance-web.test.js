@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import fs, { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import fs, { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -254,15 +254,23 @@ test("applying after a receipt write failure preserves the approved destination 
   });
 });
 
-test("an interrupted collection of the same scope resumes its run folder; other scopes, finished runs and stale folders start a new one", async () => {
+test("an interrupted collection of the same scope resumes its run folder; other scopes, finished or superseded runs start a new one", async () => {
   await withTemp("maintenance-resume-", async (dataDir) => {
     const scope = { kind: "recent", days: 7 };
     const first = resumableRunDir(dataDir, scope);
     mkdirSync(join(first, "json"), { recursive: true });
     assert.equal(resumableRunDir(dataDir, scope), first);
     assert.notEqual(resumableRunDir(dataDir, { kind: "recent", days: 14 }), first);
-    assert.notEqual(resumableRunDir(dataDir, scope, { now: Date.now() + 25 * 3600 * 1000 }), first);
     writeFileSync(join(first, "inventory.json"), "{}");
     assert.notEqual(resumableRunDir(dataDir, scope), first);
+
+    // 그 뒤 전체 범위 수집을 끝냈으면 예전에 끊긴 폴더는 이어받지 않는다.
+    const other = resumableRunDir(dataDir, { kind: "recent", days: 14 });
+    mkdirSync(join(other, "json"), { recursive: true });
+    const all = resumableRunDir(dataDir, { kind: "all" });
+    mkdirSync(all, { recursive: true });
+    writeFileSync(join(all, "inventory.json"), "{}");
+    utimesSync(join(all, "inventory.json"), new Date(Date.now() + 60000), new Date(Date.now() + 60000));
+    assert.notEqual(resumableRunDir(dataDir, { kind: "recent", days: 14 }), other);
   });
 });

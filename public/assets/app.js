@@ -6,7 +6,7 @@ import { $, ask, dotted, duration, fill, h, meta, when } from "/assets/dom.js";
 import { api, copyButton, fail, notify, post } from "/assets/net.js";
 import { currentStep, refreshSession, schedulePoll } from "/assets/session-client.js";
 import { applyStages, logLines, progressBlock, scanStages } from "/assets/progress.js";
-import { applyReadyPanel, loadScope, scanPanel, scopeLabel, startScan } from "/assets/panel-scan.js";
+import { applyReadyPanel, loadScope, partialActions, partialSummary, scanPanel, scopeLabel, startScan } from "/assets/panel-scan.js";
 import { renderGuide, stepHint } from "/assets/help.js";
 import { proposalPanel } from "/assets/panel-proposal.js";
 import { loadReview } from "/assets/panel-review.js";
@@ -119,6 +119,14 @@ function renderFailure() {
   // 사용자가 직접 멈춘 것은 오류가 아니다.
   const stopped = explain.titleContent?.key === "error.cancelled.title";
   box.classList.toggle("bad", !stopped);
+  // 받아 둔 것이 있는 수집은 저장한 양과 이어받기를 보인다. 수집 화면에는 같은 안내가 이미 있다.
+  if (last.kind === "scan" && !last.task && (stopped || interruptedScan) && S.session.partialScan) {
+    box.classList.remove("bad");
+    fill(box, h("strong", { text: partialSummary() }), h("div", { class: "row" }, ...partialActions(),
+      h("button", { class: "btn ghost", type: "button", onclick: () => { S.dismissed.add(last.id); S.panelKey = ""; render(); } }, t("app.close"))));
+    box.hidden = currentStep() === "scan";
+    return;
+  }
   fill(box, h("strong", { text: title }), action ? h("p", { class: "small", text: action }) : null,
     h("div", { class: "row" },
       interruptedScan && currentStep() !== "scan" ? restartButton("app.openCollectionScope") : null,
@@ -141,7 +149,7 @@ function isRelayOwnerWindow() { return window.name === "chatgptMaintenance" && B
 
 // 이 정리를 두고 다른 범위를 고르러 간다(새 수집을 시작하기 전에는 아무것도 버려지지 않는다).
 function restartButton(label = "app.chooseOtherScope") {
-  return h("button", { class: "btn ghost", type: "button", onclick: () => { S.forceStep = "scan"; S.view = null; S.panelKey = ""; render(); } }, t(label));
+  return h("button", { class: "btn ghost", type: "button", onclick: () => { S.forceStep = "scan"; S.view = null; S.panelKey = ""; S.newScopeOpen = true; render(); } }, t(label));
 }
 
 // 작업의 이름: 적용 · 수집 · 프로젝트 목록 읽기 · 삭제후보 다시 확인.
@@ -172,6 +180,9 @@ function renderNow() {
   } else if (step === "trash") {
     headline = t("app.reviewTrash"); sub = t("app.trashDeleteOrRestore", { project: s.trash?.projects?.join(", ") || "?" });
     action = h("button", { class: "btn ghost", type: "button", onclick: () => { S.view = null; S.panelKey = ""; render(); } }, t("app.back"));
+  } else if (step === "scan" && s.partialScan) {
+    headline = t("app.collectionPaused"); sub = partialSummary();
+    if (s.report) action = h("button", { class: "btn ghost", type: "button", onclick: () => { S.forceStep = "result"; S.panelKey = ""; render(); } }, t("app.lastResult"));
   } else if (step === "scan") {
     const allClear = s.run?.phase === "complete" && s.run.candidates === 0 && !s.run.hasReport;
     headline = allClear ? t(s.run.scope?.kind === "work" ? "app.noWorkToMove" : "app.nothingToClean") : t("app.chooseScope");

@@ -200,7 +200,7 @@ export async function scanMaintenanceRun({ runDir, api, scope, skipFailed = fals
     .sort((left, right) => (timeMilliseconds(right.updateTime) ?? 0) - (timeMilliseconds(left.updateTime) ?? 0)
       || left.conversationId.localeCompare(right.conversationId))
     .map((item) => ({ ...item, reasons: ["scope"] }));
-  writeJsonAtomic(runFiles(root).scanDraft, { version: 1, kind: "scan-draft", scope: validScope, catalog, selected, standardTitlesExcluded });
+  writeJsonAtomic(runFiles(root).scanDraft, { version: 1, kind: "scan-draft", scope: validScope, options: { skipFailed, skipStandardTitles }, catalog, selected, standardTitlesExcluded });
   const candidates = [];
   const skipped = [];
   for (const [index, candidate] of selected.entries()) {
@@ -238,28 +238,47 @@ export function countDownloaded(runDir, draft) {
   return draft.selected.filter((item) => existsSync(join(runFiles(runDir).jsonDir, `${item.conversationId}.json`))).length;
 }
 
-// 가장 최근에 끊긴(대화 목록은 읽었고 인벤토리는 없는) 확인. 받아 둔 본문이 있을 때만 돌려준다.
-// 받아 둔 본문이 낡지 않도록 이어받는 수집은 마지막 수정이 이 시간 안인 폴더만 쓴다.
-export const RESUME_MAX_AGE_MS = 24 * 3600 * 1000;
-
+// 끊긴 수집을 이어받는 것은 언제든 된다: 대화 목록을 다시 읽고, 그사이 수정된 대화는 본문을 다시 받는다.
+// ChatGPT를 읽지 않고 받아 둔 것만으로 분류하는 것은 목록이 낡지 않은 이 시간 안에만 된다.
 // 2026-11-01: 기한 검사가 없어 33일 전 끊긴 수집이 "최근 1일" 후보로 진행됐다.
-export function findPartialScan(dataDir, { now = Date.now() } = {}) {
+export const CLASSIFY_PARTIAL_MAX_AGE_MS = 24 * 3600 * 1000;
+
+const collectionPrefix = (name) => /^(overhaul-|scan-[0-9a-f]{8}-)/.exec(name)?.[1] || null;
+
+// 인벤토리가 없는 수집 폴더. 그 뒤에 같은 범위나 전체 범위의 수집을 끝냈으면 더 이어받을 것이 없으므로 뺀다.
+export function openCollectionDirs(dataDir) {
   const root = runsDir(dataDir);
-  if (!existsSync(root)) return null;
-  let best = null;
+  if (!existsSync(root)) return [];
+  const finished = new Map();
+  const open = [];
   for (const name of readdirSync(root)) {
     if (!name.startsWith("scan-") && !name.startsWith("overhaul-")) continue;
     const runDir = join(root, name);
+    const files = runFiles(runDir);
+    try {
+      if (existsSync(files.inventory)) {
+        const prefix = collectionPrefix(name);
+        finished.set(prefix, Math.max(finished.get(prefix) || 0, statSync(files.inventory).mtimeMs));
+        continue;
+      }
+      const modified = Math.max(...[runDir, files.scanDraft, files.jsonDir].filter(existsSync).map((path) => statSync(path).mtimeMs));
+      open.push({ name, runDir, modified });
+    } catch {}
+  }
+  return open.filter((run) => !(Math.max(finished.get(collectionPrefix(run.name)) || 0, finished.get("overhaul-") || 0) > run.modified));
+}
+
+// 가장 최근에 끊긴(대화 목록은 읽었고 받아 둔 본문이 있는) 수집.
+export function findPartialScan(dataDir, { now = Date.now() } = {}) {
+  for (const { runDir, modified } of openCollectionDirs(dataDir).sort((left, right) => right.modified - left.modified)) {
     const draft = readScanDraft(runDir);
     if (!draft) continue;
     const downloaded = countDownloaded(runDir, draft);
     if (downloaded === 0) continue;
-    const jsonDir = join(runDir, "json");
-    const modified = Math.max(statSync(runFiles(runDir).scanDraft).mtimeMs, existsSync(jsonDir) ? statSync(jsonDir).mtimeMs : 0);
-    if (now - modified > RESUME_MAX_AGE_MS) continue;
-    if (!best || modified > best.modified) best = { runDir, scope: draft.scope, downloaded, total: draft.selected.length, modified };
+    return { runDir, scope: draft.scope, options: draft.options || null, downloaded, total: draft.selected.length,
+      classifiable: now - modified <= CLASSIFY_PARTIAL_MAX_AGE_MS };
   }
-  return best && { runDir: best.runDir, scope: best.scope, downloaded: best.downloaded, total: best.total };
+  return null;
 }
 
 export function finishPartialScan({ runDir }) {
