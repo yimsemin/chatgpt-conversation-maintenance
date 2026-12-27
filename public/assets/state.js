@@ -6,7 +6,7 @@ export const STEPS = [["scan", t("state.collect")], ["proposal", t("state.propos
 
 export const S = {
   session: null, catalog: null, proposal: null, overrides: new Map(),
-  forceStep: null, panelKey: "", live: [], relayLocal: { connected: false },
+  forceStep: null, newScopeOpen: false, panelKey: "", live: [], relayLocal: { connected: false },
   sessionError: null, lastErrorShown: null, lastScanEmpty: null, view: null, dismissed: new Set(),
   codexMode: window.location.hash === "#codex", codexSession: null, codexError: false,
   scope: { kind: "unassigned", projectNames: [], days: 7, window: 14 },

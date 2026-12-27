@@ -1,0 +1,58 @@
+/* 공용 글꼴 기본값. 앱은 font-family: var(--sp-font-sans)로 쓰고, 개성이 필요한 곳만 덮어쓴다. 기준: docs/app-standard.md */
+:root {
+  --sp-font-sans: system-ui, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  --sp-font-mono: ui-monospace, "Cascadia Mono", "D2Coding", Consolas, Menlo, monospace;
+}
+
+/* Layout of the header row and its preferences; each app keeps its own page, panels and palette.
+   App name on the left, preferences on the right. When both do not fit on one line,
+   the whole preference block drops below the name, so theme and language stay side by side. */
+.sp-tool-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.sp-tool-preferences {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.sp-tool-preferences select[data-sp-tool-theme],
+.sp-tool-preferences select[data-sp-tool-language] {
+  box-sizing: border-box;
+  inline-size: auto;
+  block-size: auto;
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  padding-block: 5px;
+  padding-inline: 12px 8px;
+  border: 1px solid var(--sp-pref-border, var(--panel-border, var(--border, var(--line, ButtonBorder))));
+  border-radius: 10px;
+  color: var(--sp-pref-fg, inherit);
+  background: var(--sp-pref-bg, var(--panel-control, var(--control, var(--input-bg, var(--surface, Canvas)))));
+  font: inherit;
+  font-size: var(--sp-tool-preferences-font-size, 1rem);
+  font-weight: 500;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.sp-tool-preferences select:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+/* 아이콘 컨트롤(preferences.js)이 선택 상자를 대신한다. 컨트롤의 모양은 그 격리 영역 안에 있다. */
+.sp-tool-preferences select[hidden] {
+  display: none;
+}

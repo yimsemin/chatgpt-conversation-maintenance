@@ -75,7 +75,9 @@ export function sessionData(workspace, dataDir, locale) {
     // 끊긴 수집에서 받아 둔 본문이 있으면 그것만으로 분류를 진행할 수 있다(진행 중인 작업이 없을 때만 알린다).
     partialScan: activeJob ? null : (() => {
       const found = findPartialScan(dataDir);
-      return found ? { scope: found.scope, downloaded: found.downloaded, total: found.total } : null;
+      if (!found) return null;
+      const { runDir: _runDir, ...partial } = found;
+      return partial;
     })(),
     report,
     // 프로젝트 목록 읽기·삭제후보 다시 확인은 정리 단계를 옮기지 않는다.

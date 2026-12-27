@@ -1,5 +1,5 @@
 // 원격에 닿는 워크플로: 스캔, 적용, 삭제후보 다시 확인, 프로젝트 목록 읽기. 잠금·영수증을 다룬다.
-import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { KIND } from "./error-kinds.js";
 import { message, translate } from "./i18n.js";
 import { PHASE } from "./phases.js";
@@ -11,7 +11,7 @@ import { runsDir } from "./data-dir.js";
 import { acquireLock, releaseLock } from "./maintenance-lock.js";
 import { applyPlanSet, preparePlanSet } from "./plan-set.js";
 import { finalizeMaintenanceRun } from "./finalize.js";
-import { RESUME_MAX_AGE_MS, findPartialScan, finishPartialScan, keptTitleMap, reusableBodyDirs, scanMaintenanceRun, validateScope } from "./scan.js";
+import { findPartialScan, finishPartialScan, keptTitleMap, openCollectionDirs, reusableBodyDirs, scanMaintenanceRun, validateScope } from "./scan.js";
 import { prepareProjectRouting, projectRoutingStatus, runProjectRouting, validateProjectRouting } from "./project-routing.js";
 import { compileProjectRouting, compileReviewedDecisions } from "./decision-compile.js";
 import { writeClassificationReview } from "./classification-review.js";
@@ -27,8 +27,6 @@ import { currentJobItem, jobEvent, jobItem, reportProgress, untilDone } from "./
 import { proposalData } from "./web-views.js";
 import { buildReviewedDecisions } from "./web-decisions.js";
 
-// 수집은 도중에 끊겨도(취소·창 닫힘·재시작) 이어받도록, 같은 범위로 시작했고 인벤토리가 없는(=끝나지 않은)
-// 실행 폴더를 재사용한다. 받아 둔 본문이 낡지 않도록 마지막 수정이 RESUME_MAX_AGE_MS 안인 폴더만 쓴다.
 function scopeDescription(scope) {
   if (scope.kind === "project") return message("workflow.scope.project", { projects: scope.projectNames.join(", ") });
   if (scope.kind === "work") return message("workflow.scope.work", { projects: scope.projectNames.join(", ") });
@@ -37,21 +35,11 @@ function scopeDescription(scope) {
   return message(`workflow.scope.${scope.kind}`);
 }
 
-export function resumableRunDir(dataDir, scope, { now = Date.now() } = {}) {
-  const root = runsDir(dataDir);
+// 같은 범위의 수집이 끊겨 있으면 그 실행 폴더를 이어 쓴다.
+export function resumableRunDir(dataDir, scope) {
   const prefix = scope.kind === "all" ? "overhaul-" : `scan-${sha256(Buffer.from(JSON.stringify(scope))).slice(0, 8)}-`;
-  const open = existsSync(root)
-    ? readdirSync(root).filter((name) => {
-      if (!name.startsWith(prefix)) return false;
-      const dir = join(root, name);
-      if (existsSync(runFiles(dir).inventory)) return false;
-      try {
-        const jsonDir = join(dir, "json");
-        return now - statSync(existsSync(jsonDir) ? jsonDir : dir).mtimeMs <= RESUME_MAX_AGE_MS;
-      } catch { return false; }
-    }).sort().pop()
-    : null;
-  return join(root, open || `${prefix}${runId()}`);
+  const open = openCollectionDirs(dataDir).map((run) => run.name).filter((name) => name.startsWith(prefix)).sort().pop();
+  return join(runsDir(dataDir), open || `${prefix}${runId()}`);
 }
 
 // 확인 결과(인벤토리)를 현재 실행으로 삼고 분류 요청 준비까지 마친다.
@@ -103,7 +91,7 @@ export async function partialScanWorkflow(workspace, dataDir, job) {
     acquireLock({ dataDir });
     lockHeld = true;
     const partial = findPartialScan(dataDir);
-    assert(partial, message("error.noPartialScan"));
+    assert(partial?.classifiable, message("error.noPartialScan"));
     jobEvent(job, "scan", message("workflow.partial", { scope: scopeDescription(partial.scope), downloaded: partial.downloaded, total: partial.total }));
     const scanResult = finishPartialScan({ runDir: partial.runDir });
     publishScan({ workspace, dataDir, job, runDir: partial.runDir, scanResult, scope: partial.scope });

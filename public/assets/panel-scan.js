@@ -130,14 +130,18 @@ export function pendingRunLabel() {
   return pending ? t("scan.pendingLabel", { scope: scopeLabel(pending.scope), count: pending.candidates ?? "?" }) : "";
 }
 
-function scanBody() {
+function chosenScope() {
   const { kind, projectNames, days, window } = S.scope;
-  const skipFailed = skipFailedOn();
-  const skipStandardTitles = skipStandardOn();
-  if (needsProjectChoice(kind)) return { scope: { kind, projectNames }, skipFailed, skipStandardTitles };
-  if (kind === "recent") return { scope: { kind, days }, skipFailed, skipStandardTitles };
-  if (kind === "unassigned") return { scope: window ? { kind, days: window } : { kind }, skipFailed, skipStandardTitles };
-  return { scope: { kind }, skipFailed, skipStandardTitles };
+  if (needsProjectChoice(kind)) return { kind, projectNames };
+  if (kind === "recent") return { kind, days };
+  if (kind === "unassigned") return window ? { kind, days: window } : { kind };
+  return { kind };
+}
+
+// options: 끊긴 수집을 시작할 때의 설정. 없으면 화면의 체크 상태를 쓴다.
+function scanBody(scope, options) {
+  const { skipFailed, skipStandardTitles } = options || { skipFailed: skipFailedOn(), skipStandardTitles: skipStandardOn() };
+  return { scope, skipFailed, skipStandardTitles };
 }
 
 // 받지 못해 건너뛴 대화 안내. 후보에서 빠졌으므로 나중에 같은 범위로 다시 확인하면 다시 시도한다.
@@ -158,21 +162,37 @@ export function trashCallout() {
     h("button", { class: "btn ghost", type: "button", onclick: () => { S.view = "trash"; S.panelKey = ""; hooks.render(); } }, t("scan.reviewTrash")));
 }
 
+// 끊기거나 멈춘 수집: 저장해 둔 양과, 이어받거나 받은 것만으로 넘어가는 버튼. 수집 화면과 다른 단계의 맨 위 안내가 함께 쓴다.
+export function partialSummary() {
+  const { scope, total, downloaded } = S.session.partialScan;
+  return t("scan.partialSaved", { scope: scopeLabel(scope), total, downloaded });
+}
+
+export function partialActions() {
+  const partial = S.session.partialScan;
+  const remaining = partial.total - partial.downloaded;
+  return [h("button", { class: "btn", type: "button", disabled: !S.session.relay?.connected, onclick: () => startScan(partial) },
+      remaining > 0 ? t("scan.resumeRemaining", { count: remaining }) : t("scan.resumeCollection")),
+    partial.classifiable ? h("button", { class: "btn ghost", type: "button", onclick: startPartialScan }, t("scan.classifyCollected", { count: partial.downloaded })) : null];
+}
+
 export function scanPanel() {
   const s = S.session;
   const last = s.run?.phase === "complete" && s.run.candidates === 0 && !s.run.hasReport ? s.run : null;
   const pending = pendingRun();
+  const partial = s.partialScan;
+  const newCollection = [scopePicker(),
+    option("app_skip_failed", skipFailedOn(), t("scan.skipFailedOption"), t("scan.skipFailedOffNote")),
+    S.scope.kind === "work" ? null : option("app_skip_standard", skipStandardOn(), t("scan.skipStandardOption"), t("scan.skipKeptTitlesNote")),
+    // 멈춘 수집이 있으면 이어받기가 이 화면의 주 버튼이다.
+    h("div", { class: "row" }, h("button", { class: partial ? "btn ghost" : "btn", type: "button", disabled: !s.relay?.connected, onclick: () => startScan() }, t("scan.collectButton")))];
   return h("div", {},
     pending ? h("div", { class: "callout" }, h("strong", { text: t("scan.unfinishedCleanup") }),
       t("scan.collectAgainReplaces", { scope: scopeLabel(pending.scope), count: pending.candidates ?? "?" }),
       h("button", { class: "btn ghost", type: "button", onclick: () => { S.forceStep = null; S.panelKey = ""; hooks.render(); } }, t("scan.returnToCleanup"))) : null,
-    s.partialScan ? h("div", { class: "callout" }, h("strong", { text: t("scan.interruptedCollection") }),
-      t("scan.partialCollected", { scope: scopeLabel(s.partialScan.scope), total: s.partialScan.total, downloaded: s.partialScan.downloaded }),
-      h("button", { class: "btn ghost", type: "button", onclick: startPartialScan }, t("scan.classifyCollected", { count: s.partialScan.downloaded }))) : null,
-    scopePicker(),
-    option("app_skip_failed", skipFailedOn(), t("scan.skipFailedOption"), t("scan.skipFailedOffNote")),
-    S.scope.kind === "work" ? null : option("app_skip_standard", skipStandardOn(), t("scan.skipStandardOption"), t("scan.skipKeptTitlesNote")),
-    h("div", { class: "row" }, h("button", { class: "btn", type: "button", disabled: !s.relay?.connected, onclick: startScan }, t("scan.collectButton"))),
+    partial ? [h("div", { class: "row" }, ...partialActions()),
+      h("details", { open: S.newScopeOpen, ontoggle: (e) => { S.newScopeOpen = e.target.open; } }, h("summary", { text: t("scan.newCollection") }), ...newCollection.filter(Boolean))]
+      : newCollection,
     last?.standardTitlesExcluded ? h("p", { class: "muted small", text: t("scan.skippedStandardNote", { count: last.standardTitlesExcluded }) }) : null,
     last?.workChecked != null ? h("p", { class: "muted small", text: t("scan.workCheckedNote", { count: last.workChecked }) }) : null,
     last?.skipped?.length ? skippedCallout(last.skipped) : null,
@@ -196,15 +216,17 @@ export function applyReadyPanel() {
 // 다른 화면에서 이 프로젝트들의 Work 대화 골라내기로 넘어온다. 수집은 사용자가 범위를 확인하고 시작한다.
 export function openWorkScope(projectNames) {
   Object.assign(S.scope, { kind: "work", projectNames }); saveScope();
-  S.view = null; S.forceStep = "scan"; S.panelKey = ""; hooks.render();
+  S.view = null; S.forceStep = "scan"; S.panelKey = ""; S.newScopeOpen = true; hooks.render();
 }
 
-export async function startScan() {
-  if (needsProjectChoice(S.scope.kind) && !S.scope.projectNames.length) { notify(t("scan.choose.projects"), t("scan.chooseOneProject")); return; }
+// resume: 끊긴 수집(partialScan). 주면 화면에서 고른 것 대신 그 수집의 범위와 설정으로 이어받는다.
+export async function startScan(resume = null) {
+  const scope = resume?.scope || chosenScope();
+  if (needsProjectChoice(scope.kind) && !scope.projectNames.length) { notify(t("scan.choose.projects"), t("scan.chooseOneProject")); return; }
   const pending = pendingRun();
   if (pending && !await ask({ title: t("scan.startNewTitle"), lines: [t("scan.replaceCollectionWarning", { scope: scopeLabel(pending.scope), count: pending.candidates ?? "?" })], ok: t("scan.collect.again") })) return;
-  if (S.scope.kind === "all" && !await ask({ title: t("scan.collectAllTitle"), lines: [t("scan.collectAllTimeNote")], ok: t("scan.start.collection") })) return;
-  try { S.forceStep = null; await post("/maintenance/scan", scanBody()); await refreshSession(); } catch (e) { fail(e); }
+  if (!resume && scope.kind === "all" && !await ask({ title: t("scan.collectAllTitle"), lines: [t("scan.collectAllTimeNote")], ok: t("scan.start.collection") })) return;
+  try { S.forceStep = null; await post("/maintenance/scan", scanBody(scope, resume?.options)); await refreshSession(); } catch (e) { fail(e); }
 }
 
 async function startPartialScan() {

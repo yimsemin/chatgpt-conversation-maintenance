@@ -6,21 +6,28 @@
 <meta name="app-version" content="__APP_VERSION__">
 <meta name="relay-version" content="__RELAY_VERSION__">
 <title>__MSG_app.name__</title>
-<script src="/assets/theme.js"></script>
+<script src="/assets/preferences.js" data-theme data-legacy-theme-key="maintenance_theme"></script>
 <script type="module" src="/assets/language.js"></script>
 <link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/preferences.css">
 </head>
 <body>
 <header class="top">
   <h1 id="main-title" tabindex="-1">__MSG_app.name__</h1>
   <div class="top-right">
     <a class="btn ghost" id="codex-back" href="#" hidden>__MSG_codex.back__</a>
-    <select id="language" aria-label="__MSG_common.language__">__LANGUAGE_OPTIONS__</select>
     <button class="pill" id="version" type="button" title="__MSG_app.releaseNotesButton__">v__APP_VERSION__</button>
     <button class="pill update" id="update" type="button" hidden></button>
     <a class="pill" href="__REPO_URL__" target="_blank" rel="noopener noreferrer" title="__MSG_app.repository__">GitHub</a>
     <button class="pill" id="relay-pill" type="button" aria-live="polite"><i class="dot"></i><span id="relay-label">__MSG_app.checkingConnection__</span></button>
-    <button class="icon" id="theme" type="button" title="__MSG_app.toggleTheme__" aria-label="__MSG_app.toggleTheme__">◐</button>
+    <div class="sp-tool-preferences">
+      <select data-sp-tool-theme aria-label="__MSG_theme.label__">
+        <option value="system">__MSG_theme.system__</option>
+        <option value="light">__MSG_theme.light__</option>
+        <option value="dark">__MSG_theme.dark__</option>
+      </select>
+      <select id="language" data-sp-tool-language aria-label="__MSG_common.language__">__LANGUAGE_OPTIONS__</select>
+    </div>
   </div>
   <p class="status" id="app-info" hidden></p>
 </header>
