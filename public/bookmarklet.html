@@ -4,14 +4,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__MSG_bookmarklet.title__</title>
-<script src="/assets/theme.js"></script>
+<script src="/assets/preferences.js" data-theme data-legacy-theme-key="maintenance_theme"></script>
 <script type="module" src="/assets/language.js"></script>
 <link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/preferences.css">
 </head>
 <body>
 <div class="page">
-  <a class="back" href="/">__MSG_bookmarklet.back__</a>
-  <p><select id="language" aria-label="__MSG_common.language__">__LANGUAGE_OPTIONS__</select></p>
+  <div class="sp-tool-header">
+    <a class="back" href="/">__MSG_bookmarklet.back__</a>
+    <div class="sp-tool-preferences">
+      <select data-sp-tool-theme aria-label="__MSG_theme.label__">
+        <option value="system">__MSG_theme.system__</option>
+        <option value="light">__MSG_theme.light__</option>
+        <option value="dark">__MSG_theme.dark__</option>
+      </select>
+      <select id="language" data-sp-tool-language aria-label="__MSG_common.language__">__LANGUAGE_OPTIONS__</select>
+    </div>
+  </div>
   <h1>__MSG_bookmarklet.heading__</h1>
   <p class="muted">__MSG_bookmarklet.intro__</p>
   <p class="muted">__MSG_bookmarklet.version__</p>

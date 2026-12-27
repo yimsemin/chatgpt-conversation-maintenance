@@ -18,7 +18,9 @@ export const eventText = (event) => messageText(locale, event?.content, event?.m
 const select = document.getElementById("language");
 if (select) select.addEventListener("change", () => {
   const next = supportedLocale(select.value);
-  if (select.disabled || !next || next === locale) return;
+  // 잠긴 동안 아이콘 컨트롤에서 고르면 표시를 지금 언어로 되돌린다.
+  if (select.disabled) { select.value = locale; return; }
+  if (!next || next === locale) return;
   document.cookie = `maintenance_locale=${next}; Path=/; Max-Age=31536000; SameSite=Lax`;
   location.reload();
 });

@@ -172,7 +172,7 @@ test("the project picker and scoped scan expose the selected project and its exa
     assert.match(brief(), /제목만 정리한다/);
     assert.doesNotMatch(brief(), /삭제후보를 제안하지 않는다/);
     assert.match(brief(), /3줄 이내/);
-    assert.ok((await dev.get("/maintenance/proposal")).claudePrompt.includes("Only organize titles for this run"));
+    assert.ok((await dev.get("/maintenance/proposal")).claudePrompt.includes("이번 분류는 제목만 정리한다"));
     await assert.rejects(() => paste(moveTo("취미")), /제목만 정리해야/);
     await assert.rejects(() => paste(deletion), /제목만 정리해야/);
     assert.equal((await paste()).ready, true);

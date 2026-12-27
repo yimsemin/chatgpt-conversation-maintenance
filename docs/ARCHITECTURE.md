@@ -99,7 +99,9 @@ Node에서 직접 호출하면 차단되므로 브라우저에서 원격 요청�
 
 ### 언어 선택과 메시지
 
-- 앱과 북마클릿 설치 화면은 저장한 언어 선택, 브라우저 선호 언어 순으로 한국어 또는 영어를 고른다. 지원 언어가 없는 브라우저에서는 영어를 보여 준다. 작업 중에는 연결과 검토 상태를 유지하기 위해 앱에서 언어 선택을 잠근다.
+- 앱과 북마클릿 설치 화면의 테마·언어 설정은 subProject의 [화면 테마](https://github.com/yimsemin/subproject/blob/main/docs/shared-theme.md)와 [언어 주소와 화면 문구](https://github.com/yimsemin/subproject/blob/main/docs/shared-language.md) 기준을 따른다. `public/assets/preferences.js`·`preferences.css`는 subProject 0.5.3의 `shared/preferences/`를 그대로 복사한 파일이므로 여기서 고치지 않고 원본을 다시 복사한다.
+- 테마는 시스템·라이트·다크이고 `localStorage`의 `subproject.theme`에 저장한다. 언어는 저장한 선택이 없으면 한국어다.
+- 로컬 앱이라 언어별 주소와 `subproject.lang`은 쓰지 않는다. 서버가 화면을 만들 수 있게 `maintenance_locale` 쿠키에 저장하고 화면을 다시 연다. 작업 중에는 연결과 검토 상태를 유지하기 위해 언어 선택을 잠근다.
 - 앱 시작·상태·종료의 터미널 안내는 시스템 언어가 한국어 또는 영어이면 해당 언어를 쓰고, 그 밖에는 한국어를 쓴다. 더블클릭 실행기의 Node.js 설치 안내와 종료 안내는 실행 파일에서 제공한다.
 - 화면과 서버는 `src/i18n.js`를 공유한다. 번역은 `src/messages-ko.js`와 `src/messages-en.js`에서 같은 키와 매개변수를 쓴다. `npm run repo:check`가 키·매개변수 일치와 화면 문구의 내부 용어(영수증·인벤토리·릴레이 등)·언어 혼입을 검사한다. 키 이름은 문구가 아니라 용도로 짓는다(`app.relayWindowNote`). 새 언어는 사전과 `src/i18n.js`의 지원 언어 목록에 등록한다.
 - 분석 CLI의 한국어·영어 문구는 `src/analysis-messages.js`에 둔다.

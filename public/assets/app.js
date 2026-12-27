@@ -24,7 +24,7 @@ function render() {
   if (S.codexMode) {
     for (const id of ["failure", "relay-hint", "relay-note"]) $(id).hidden = true;
     $("language").disabled = Boolean(S.codexSession?.job);
-    $("language").title = $("language").disabled ? t("app.languageDuringJob") : "";
+    $("language").parentElement.title = $("language").disabled ? t("app.languageDuringJob") : "";
     document.title = t("codex.name");
     renderAppInfo(S.codexSession?.app);
     renderSteps(S.codexSession?.step || "scan");
@@ -35,7 +35,7 @@ function render() {
   const s = S.session;
   const language = $("language");
   language.disabled = Boolean((s?.job && !s.job.done) || (s?.lock && !s.lock.stale));
-  language.title = language.disabled ? t("app.languageDuringJob") : "";
+  language.parentElement.title = language.disabled ? t("app.languageDuringJob") : "";
   const reachable = Boolean(S.sessionError?.detail);
   const outdated = S.relayLocal?.needsUpdate === true;
   // 북마클릿으로 막 연 창은 ChatGPT와 연결하는 데 몇 초 걸린다. 그동안은 "끊김"이 아니라 "연결 중"으로 보인다.
@@ -254,10 +254,6 @@ async function boot() {
     $("main-title").focus({ preventScroll: true });
     await refreshSession();
     schedulePoll();
-  });
-  $("theme").addEventListener("click", () => {
-    const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
-    document.documentElement.dataset.theme = next; try { localStorage.setItem("maintenance_theme", next); } catch {}
   });
   $("relay-pill").addEventListener("click", () => { const hint = S.session?.relay?.hint; notify($("relay-label").textContent, hint || $("relay-pill").title); });
   renderGuide();

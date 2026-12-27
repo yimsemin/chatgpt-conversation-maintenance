@@ -77,7 +77,7 @@ function serveLocalHtml(res, filename, { strict = false, locale = fallbackLocale
     "Referrer-Policy": "no-referrer",
   });
   const languageOptions = Object.entries(locales).map(([value, label]) =>
-    `<option value="${value}"${locale === value ? " selected" : ""}>${label}</option>`).join("");
+    `<option value="${value}" lang="${value}"${locale === value ? " selected" : ""}>${label}</option>`).join("");
   res.end(html
     .replaceAll("__LOCALE__", locale)
     .replaceAll("__LANGUAGE_OPTIONS__", languageOptions)

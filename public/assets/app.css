@@ -180,9 +180,8 @@ details .body { padding:0 0 var(--s2); }
 
 .recent .job .btn.link { margin-left:-6px; }
 /* ---- 떠 있는 요소 ---- */
-.pill, .icon { border:0; background:transparent; color:var(--text); border-radius:999px; font:inherit; font-size:var(--fs-meta); cursor:pointer; }
+.pill { border:0; background:transparent; color:var(--text); border-radius:999px; font:inherit; font-size:var(--fs-meta); cursor:pointer; }
 .pill { white-space:nowrap; display:inline-flex; gap:var(--s1); align-items:center; padding:6px 12px; }
-.icon { width:34px; height:34px; font-size:var(--fs-meta); }
 .dot { width:9px; height:9px; border-radius:50%; background:var(--muted); display:inline-block; }
 .pill.ok .dot, .dot.good { background:var(--good); } .pill.warn .dot { background:var(--warn); } .pill.bad .dot { background:var(--danger); }
 .toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:var(--surface); border:1px solid var(--line); box-shadow:0 4px 16px rgb(0 0 0 / .18); color:var(--text); border-radius:var(--radius); padding:12px var(--s2); max-width:min(560px,calc(100% - 32px)); z-index:10; }
@@ -202,6 +201,7 @@ dialog form > * + * { margin-top:var(--s2); }
 .page { width:min(680px,calc(100% - 32px)); margin:0 auto; padding:var(--s4) 0 64px; }
 .page > * + * { margin-top:var(--s2); }
 .page ol { padding-left:20px; } .page li { margin:10px 0; }
+.sp-tool-preferences select:disabled + sp-preference { opacity:.45; pointer-events:none; }
 .page .back { color:var(--muted); text-decoration:none; font-size:var(--fs-meta); }
 .page .btn { cursor:grab; }
 .page .callout { white-space:normal; }
